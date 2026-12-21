@@ -2,6 +2,13 @@
 
 Release history for Screen Answer. The v0.1.5 date is the release-preparation date; earlier dates are GitHub publication dates (UTC). Earlier summaries come from the linked release notes; they are not new verification claims.
 
+## 0.2.0 — Unreleased
+
+- Add Quick Setup, a relaunch menu and `--settings` with keyboard navigation.
+- Edit preferences without retyping the API key for the same provider and server.
+- Preview size and internal margin adjustments in the terminal. Keep the original display by default and remove apostrophes between answers.
+- Use English throughout the interface and documentation. Keep launch errors visible in standalone Windows consoles.
+
 ## [0.1.5] — 2026-11-24
 
 ### Added / changed

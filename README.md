@@ -23,6 +23,8 @@ chmod +x screen-answer-linux-x86_64
 ./screen-answer-linux-x86_64
 ```
 
-Choose a provider, model and shortcut in the setup wizard. Enter your key in the hidden field. Screen Answer uses Windows Credential Manager or Linux Secret Service by default. Launch with `--session-only` to keep the key in memory for one session.
+Choose a provider and model, then enter your API key in the hidden field. Screen Answer uses Windows Credential Manager or Linux Secret Service by default. Launch with `--session-only` to keep the key in memory for one session.
+
+**New in the 0.2.0 source build:** Quick Setup defaults to Print Screen and one answer in digits. Open the app again to change settings, pause or stop. Use `--settings` to open the [settings menu](GUIDE.md#settings-menu) directly. The 0.1.5 download still uses the full wizard.
 
 See the [full guide](GUIDE.md) for upgrades, shortcuts, key removal, troubleshooting and testing. [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)

@@ -37,7 +37,7 @@ The Windows executable is unsigned; Windows may show a warning. Do not disable s
 ### Windows
 
 1. Download and run `screen-answer.exe`.
-2. On first setup, choose a provider, an image-capable model, analysis shortcut, optional pause shortcut, single/multiple answers and digits/dots. Paste the API key into the **last, hidden field**, then press Enter. On Windows, Ctrl+V explicitly reads the clipboard; the app never changes it. Invalid characters prompt for the key again instead of closing the app.
+2. Choose a provider and an image-capable model. Version 0.1.5 also asks about shortcuts and display preferences. Paste the API key into the **last, hidden field**, then press Enter. On Windows, Ctrl+V explicitly reads the clipboard; the app never changes it. Invalid characters prompt for the key again instead of closing the app.
 3. Once the app confirms it is running in the background, you may close the terminal. Show the entire question and options, then press your analysis shortcut.
 4. Windows may initially put the icons in its tray overflow drawer. Windows controls their visibility and order.
 
@@ -75,9 +75,21 @@ The launcher builds release on first use (requires Rust/Cargo 1.89+ and a C comp
 
 Linux shortcuts use one temporary Niri overlay, without editing the base configuration. Normal stopping restores the base and releases both shortcuts. After `kill -9`, use `restore-keybind` with the same runtime directory, or start the app again. **Do not delete the state directory before restoring the shortcut.** `--niri-config` remains a runtime flag (or is discovered from Niri); it is not a saved setting.
 
+## Settings menu
+
+In 0.2.0, double-click the running app again or run `./screen-answer --settings` (Windows: `.\screen-answer.exe --settings`). Use Up/Down and Enter, or press a row number. Esc goes back; at the top of Settings it discards the draft.
+
+- **AI provider and model:** select a model, switch providers or edit the server URL. Switching provider or URL requires a new key. Never paste keys into these fields.
+- **Appearance:** switch between digits and dots. Use Left/Right for size and internal margin (−2 to +2, default 0). The enlarged terminal preview uses synthetic answers and updates immediately. Desktop spacing between tray icons is not configurable here.
+- **Shortcuts:** change the analysis shortcut or add a pause shortcut. Type `off` to clear the pause shortcut.
+- **Behavior:** toggle single/multiple answers and set a timeout of 5–300 seconds.
+- **Security:** replace the key on save or confirm immediate key removal and stop the app. **Reset preferences** resets shortcuts, display, answer mode and timeout but keeps the account.
+
+**Save and start** applies the draft by restarting the worker if needed. Changing appearance, model, shortcuts or timeout uses the existing key for the same provider and API URL. If the keyring is locked, unlock it first.
+
 ## Saved setup and key management
 
-First run, legacy settings, or settings without a credential reference open the full wizard, with the hidden key field last. On ordinary startup, if a reference exists but its native entry is missing, the config was copied to another runtime, or its API destination was edited, the app **fails closed** and directs you to `--change` rather than silently opening the wizard or reusing another credential. After successful UI startup, nonsecret settings and a credential reference are saved atomically. Failed setup preserves the old saved settings. Saved settings include provider, model, API base URL, both shortcuts, answer/display modes and timeout.
+On a normal first launch, 0.2.0 asks for provider, model and a hidden API key. Defaults are Print Screen, no pause shortcut, one answer, digits and a 60-second timeout. A custom server needs a URL; unavailable shortcuts can require a replacement. Existing configurations without a key reference keep their saved preferences during setup. On ordinary startup, if a reference exists but its native entry is missing, the config was copied to another runtime, or its API destination was edited, the app **fails closed** and directs you to `--change` rather than silently opening the wizard or reusing another credential. After successful UI startup, nonsecret settings and a credential reference are saved atomically. Failed setup preserves the old saved settings. Saved settings include provider, model, API base URL, both shortcuts, answer/display modes and timeout.
 
 - **Plain start:** with valid settings and a saved credential, starts without the wizard or key prompt. In source builds, launching again in a terminal opens a numbered menu: press Enter to keep running, or choose 2 to change settings, 3 to pause/resume, or 4 to stop. Redirected input or output and v0.1.5 only report that the app is running.
 - **`--change`:** opens the full wizard using saved values as defaults. If running, the wizard completes before the old worker is stopped and a new one starts; this is not hot reload. Configuration overrides also use this reconfiguration path.
@@ -93,8 +105,9 @@ First run, legacy settings, or settings without a credential reference open the 
 ```
 
 ```bash
-# Linux source checkout (v0.1.5):
+# Linux source checkout (v0.2.0):
 ./screen-answer
+./screen-answer --settings
 ./screen-answer --change
 ./screen-answer forget-key
 ./screen-answer --session-only
