@@ -251,6 +251,7 @@ mod tests {
                 pause_keybind: None,
                 mode: AnswerMode::Digits,
                 selection: SelectionMode::Single,
+                appearance: Default::default(),
             },
             timeout: 75,
             credential_id: Some("a".repeat(64)),

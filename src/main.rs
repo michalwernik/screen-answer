@@ -5,8 +5,10 @@ mod credentials;
 mod display;
 mod keybind;
 mod launch;
+mod menu;
 mod mode;
 mod platform;
+mod preferences;
 mod secret;
 mod setup;
 
@@ -70,6 +72,8 @@ struct Cli {
     selection: Option<SelectionMode>,
     #[arg(long, value_parser=clap::value_parser!(u64).range(5..=300), help = "API timeout in seconds; saved value or 60 by default")]
     timeout: Option<u64>,
+    #[arg(long, help = "Edit saved settings or run quick setup")]
+    settings: bool,
     #[arg(long, help = "Rerun full setup and replace saved configuration")]
     change: bool,
     #[arg(
@@ -132,6 +136,12 @@ struct Settings {
     mode: AnswerMode,
     #[serde(default)]
     selection: SelectionMode,
+    #[serde(default, skip_serializing_if = "default_appearance")]
+    appearance: display::Appearance,
+}
+
+fn default_appearance(value: &display::Appearance) -> bool {
+    *value == display::Appearance::default()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -201,6 +211,15 @@ async fn entry() -> Result<()> {
     if cli.license {
         print!("{}", include_str!("../LICENSE"));
         return Ok(());
+    }
+    if cli.settings
+        && (cli.command.is_some()
+            || cli.change
+            || cli.session_only
+            || cli.timeout.is_some()
+            || launch::overrides(&cli))
+    {
+        bail!("Use --settings without configuration overrides or a subcommand.");
     }
     if cli.change && cli.command.is_some() {
         bail!("Use --change without a subcommand.");

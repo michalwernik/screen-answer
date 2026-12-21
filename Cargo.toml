@@ -1,6 +1,6 @@
 [package]
 name = "screen-answer"
-version = "0.1.5"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Hotkey-triggered visual multiple-choice assistant for Linux and Windows"
@@ -13,6 +13,7 @@ readme = "README.md"
 anyhow = "1"
 base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
+crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }
 getrandom = "0.4"
 sha2 = "0.11"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

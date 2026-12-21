@@ -7,7 +7,7 @@ use crate::{
 use anyhow::{Result, bail};
 use std::io::Write;
 
-fn provider_name(provider: Provider) -> &'static str {
+pub(crate) fn provider_name(provider: Provider) -> &'static str {
     match provider {
         Provider::Anthropic => "Anthropic / Claude",
         Provider::Openai => "OpenAI",
@@ -36,7 +36,7 @@ fn parse_provider(input: &str) -> Option<(Provider, bool)> {
     }
 }
 
-fn configured_keybind(input: &str) -> Result<String> {
+pub(crate) fn configured_keybind(input: &str) -> Result<String> {
     let key = keybind::normalize_keybind(input)?;
     crate::platform::validate_keybind(&key)?;
     Ok(key)
@@ -155,7 +155,7 @@ fn validate_model(model: &str, provider: Provider) -> Result<()> {
     if model.is_empty() {
         bail!("Enter the model ID from your provider dashboard (not an API key).");
     }
-    if model.chars().any(char::is_whitespace) || model.len() > 200 {
+    if model.chars().any(|c| c.is_whitespace() || c.is_control()) || model.len() > 200 {
         bail!("Enter only the model ID, without spaces, e.g. from your provider dashboard.");
     }
     if model.starts_with("claud-") || model.starts_with("anthropic/claud-") {
@@ -178,6 +178,161 @@ pub(crate) fn validate_saved(settings: &Settings) -> Result<()> {
     }
     crate::platform::validate_keybind_pair(&settings.keybind, settings.pause_keybind.as_deref())?;
     Ok(())
+}
+
+/// The short, cancellable setup flow never asks for credentials or saves settings.
+pub(crate) fn quick(previous: Option<&Settings>) -> Result<Option<Settings>> {
+    let providers = [
+        Provider::Anthropic,
+        Provider::Openai,
+        Provider::Openrouter,
+        Provider::Gemini,
+    ];
+    let mut rows: Vec<_> = providers
+        .iter()
+        .map(|&provider| provider_name(provider).to_owned())
+        .collect();
+    rows.push("Other OpenAI-compatible server".into());
+    let custom = previous
+        .is_some_and(|s| s.provider == Provider::Openai && s.base_url != s.provider.default_base());
+    let selected = if custom {
+        providers.len()
+    } else {
+        previous
+            .and_then(|s| {
+                providers
+                    .iter()
+                    .position(|&provider| provider == s.provider)
+            })
+            .unwrap_or(0)
+    };
+    let title = if previous.is_none() {
+        "Screen Answer · Quick setup 1/3\nChoose AI service"
+    } else {
+        "Choose AI service"
+    };
+    let Some(choice) = crate::menu::choose(title, &rows, selected)? else {
+        return Ok(None);
+    };
+    let custom = choice == providers.len();
+    let provider = if custom {
+        Provider::Openai
+    } else {
+        providers[choice]
+    };
+    let same_provider = previous.filter(|s| s.provider == provider);
+    let base_url = if custom {
+        let default = same_provider
+            .filter(|s| s.base_url != provider.default_base())
+            .map(|s| s.base_url.as_str());
+        let label = match default {
+            Some(base) => format!("API URL [{base}]: "),
+            None => "API URL (e.g. https://host/v1): ".into(),
+        };
+        loop {
+            let Some(input) = crate::menu::input(&label)? else {
+                return Ok(None);
+            };
+            let input = input.trim();
+            let base = if input.is_empty() {
+                default.unwrap_or("")
+            } else {
+                input
+            };
+            if looks_like_secret(base) {
+                eprintln!("Enter a server URL here, not an API key.");
+                continue;
+            }
+            match api::validate_base_url(base) {
+                Ok(_) => break base.to_owned(),
+                Err(err) => eprintln!("{err}"),
+            }
+        }
+    } else {
+        // Explicitly choosing standard OpenAI leaves a custom OpenAI server.
+        same_provider
+            .filter(|s| provider != Provider::Openai || s.base_url == provider.default_base())
+            .map(|s| s.base_url.clone())
+            .unwrap_or_else(|| provider.default_base().to_owned())
+    };
+    let matching_server = same_provider.filter(|s| s.base_url == base_url);
+    let mut settings = Settings {
+        provider,
+        model: matching_server.map(|s| s.model.clone()).unwrap_or_default(),
+        base_url,
+        keybind: previous
+            .map(|s| s.keybind.clone())
+            .unwrap_or_else(|| "Print".into()),
+        pause_keybind: previous.and_then(|s| s.pause_keybind.clone()),
+        mode: previous.map(|s| s.mode).unwrap_or_default(),
+        selection: previous.map(|s| s.selection).unwrap_or_default(),
+        appearance: previous.map(|s| s.appearance).unwrap_or_default(),
+    };
+    let title = if previous.is_none() {
+        "Screen Answer · Quick setup 2/3\nChoose model"
+    } else {
+        "Choose model"
+    };
+    let Some(model) = model_menu(&settings, title)? else {
+        return Ok(None);
+    };
+    settings.model = model;
+    validate_saved(&settings)?;
+    Ok(Some(settings))
+}
+
+/// Offer image-capable examples while keeping custom and saved model IDs available.
+pub(crate) fn choose_model(settings: &Settings) -> Result<Option<String>> {
+    model_menu(settings, "Choose model")
+}
+
+fn model_menu(settings: &Settings, title: &str) -> Result<Option<String>> {
+    let examples = example_models(settings.provider, &settings.base_url);
+    let mut rows: Vec<_> = examples
+        .iter()
+        .map(|(id, label)| format!("{label} — {id}"))
+        .collect();
+    let mut models: Vec<_> = examples.iter().map(|(id, _)| *id).collect();
+    let previous = validate_model(&settings.model, settings.provider)
+        .is_ok()
+        .then_some(settings.model.as_str());
+    let selected = match previous {
+        Some(model) => match models.iter().position(|&id| id == model) {
+            Some(index) => index,
+            None => {
+                rows.push(format!("{model} (current)"));
+                models.push(model);
+                models.len() - 1
+            }
+        },
+        None => 0,
+    };
+    rows.push("Custom model ID…".into());
+    let Some(choice) = crate::menu::choose(title, &rows, selected)? else {
+        return Ok(None);
+    };
+    if let Some(model) = models.get(choice) {
+        return Ok(Some((*model).to_owned()));
+    }
+    let label = match previous {
+        Some(model) => format!("Model ID [{model}]: "),
+        None => "Model ID: ".into(),
+    };
+    loop {
+        let Some(input) = crate::menu::input(&label)? else {
+            return Ok(None);
+        };
+        let input = input.trim();
+        let model = if input.is_empty() {
+            previous.unwrap_or("")
+        } else {
+            input
+        };
+        match validate_model(model, settings.provider) {
+            Ok(()) => return Ok(Some(model.to_owned())),
+            Err(err) => eprintln!("{err}"),
+        }
+    }
 }
 
 /// Pure, injectable prompt flow: no network, credentials, or writes to settings.
@@ -471,6 +626,7 @@ pub fn configure(
         pause_keybind,
         mode,
         selection,
+        appearance: saved.map(|s| s.appearance).unwrap_or_default(),
     })
 }
 
@@ -489,6 +645,7 @@ mod tests {
             pause_keybind: None,
             mode: AnswerMode::Digits,
             selection: SelectionMode::Single,
+            appearance: crate::display::Appearance::default(),
         }
     }
 
@@ -841,6 +998,7 @@ mod tests {
             pause_keybind: None,
             mode: AnswerMode::Digits,
             selection: SelectionMode::Single,
+            appearance: crate::display::Appearance::default(),
         };
         let (settings, prompts, _) = run(
             &["screen-answer"],

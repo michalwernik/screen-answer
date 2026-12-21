@@ -10,6 +10,7 @@ use ksni::{Icon, Tray};
 pub struct Indicator {
     pub state: State,
     pub mode: AnswerMode,
+    pub appearance: display::Appearance,
     pub slot: usize,
     pub visible: bool,
 }
@@ -20,13 +21,17 @@ pub struct Bar {
 }
 
 impl Bar {
-    pub async fn spawn(mode: AnswerMode, selection: SelectionMode) -> Result<Self> {
+    pub async fn spawn(
+        mode: AnswerMode,
+        selection: SelectionMode,
+        appearance: display::Appearance,
+    ) -> Result<Self> {
         let count = if selection == SelectionMode::Multiple {
             mode.max_choices() as usize
         } else {
             1
         };
-        let cells = super::sni::Cells::spawn(mode, count).await?;
+        let cells = super::sni::Cells::spawn(mode, count, appearance).await?;
         Ok(Self { mode, cells })
     }
 
@@ -70,7 +75,7 @@ impl Tray for Indicator {
         ksni::ToolTip::default()
     }
     fn icon_pixmap(&self) -> Vec<Icon> {
-        let image = display::render_cell(self.state, self.mode);
+        let image = display::render_cell_with_appearance(self.state, self.mode, self.appearance);
         vec![Icon {
             width: image.width,
             height: image.height,
@@ -87,12 +92,14 @@ mod tests {
         let first = Indicator {
             state: State::Idle,
             mode: AnswerMode::Dots,
+            appearance: display::Appearance::default(),
             slot: 0,
             visible: true,
         };
         let next = Indicator {
             state: State::Idle,
             mode: AnswerMode::Dots,
+            appearance: display::Appearance::default(),
             slot: 1,
             visible: false,
         };
@@ -101,10 +108,37 @@ mod tests {
         assert!(matches!(next.status(), ksni::Status::Passive));
     }
     #[test]
+    fn tray_publishes_shared_appearance_pixels() {
+        for mode in [AnswerMode::Digits, AnswerMode::Dots] {
+            let appearance = display::Appearance { size: 2, margin: 1 };
+            let indicator = Indicator {
+                state: State::Answer(crate::answer::Answer::Choice(mode.max_choices())),
+                mode,
+                appearance,
+                slot: 0,
+                visible: true,
+            };
+            let pixmaps = indicator.icon_pixmap();
+            let expected = display::render_cell_with_appearance(indicator.state, mode, appearance);
+            assert_eq!(pixmaps.len(), 1);
+            assert_eq!(
+                (pixmaps[0].width, pixmaps[0].height),
+                (expected.width, expected.height)
+            );
+            assert_eq!(pixmaps[0].data, expected.data);
+            assert_ne!(
+                pixmaps[0].data,
+                display::render_cell(indicator.state, mode).data
+            );
+        }
+    }
+
+    #[test]
     fn no_hover_text_or_fallback_title() {
         let indicator = Indicator {
             state: State::Idle,
             mode: AnswerMode::Digits,
+            appearance: display::Appearance::default(),
             slot: 0,
             visible: true,
         };

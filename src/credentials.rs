@@ -290,6 +290,7 @@ mod tests {
             pause_keybind: None,
             mode: Default::default(),
             selection: Default::default(),
+            appearance: Default::default(),
         };
         let original = target(&root.0, &settings, ID).await.unwrap();
         assert_eq!(

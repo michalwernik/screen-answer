@@ -1,7 +1,10 @@
 //! Multiple SNI objects on one connection, with distinct paths for Noctalia.
 //! Separate ksni services all use /StatusNotifierItem, which Noctalia deduplicates by PID+path.
 use super::tray::Indicator;
-use crate::{display::State, mode::AnswerMode};
+use crate::{
+    display::{Appearance, State},
+    mode::AnswerMode,
+};
 use anyhow::Result;
 use futures_util::StreamExt;
 use ksni::Tray;
@@ -110,7 +113,7 @@ async fn register(watcher: &Proxy<'_>, paths: &[String]) -> zbus::Result<()> {
 }
 
 impl Cells {
-    pub async fn spawn(mode: AnswerMode, count: usize) -> Result<Self> {
+    pub async fn spawn(mode: AnswerMode, count: usize, appearance: Appearance) -> Result<Self> {
         let connection = zbus::connection::Builder::session()?
             .name(format!(
                 "org.kde.StatusNotifierItem-{}-1",
@@ -129,6 +132,7 @@ impl Cells {
                     Item(Indicator {
                         state: State::Idle,
                         mode,
+                        appearance,
                         slot,
                         visible: slot == 0,
                     }),

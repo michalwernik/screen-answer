@@ -1,7 +1,7 @@
 //! Interactive first setup and prompt-free starts. No API request is made here.
 use crate::{
-    Cli, Settings, Startup, api, client, config, credentials, keybind, lock, platform, prompt,
-    secret, setup,
+    Cli, Settings, Startup, api, client, config, credentials, keybind, lock, menu, platform,
+    preferences, prompt, secret, setup,
 };
 use anyhow::{Context, Result, bail};
 use std::{
@@ -25,7 +25,7 @@ fn launcher_lock(runtime: &Path) -> Result<File> {
     Ok(file)
 }
 
-fn overrides(cli: &Cli) -> bool {
+pub(crate) fn overrides(cli: &Cli) -> bool {
     cli.provider.is_some()
         || cli.model.is_some()
         || cli.base_url.is_some()
@@ -54,27 +54,31 @@ async fn is_running(runtime: &Path) -> Result<bool> {
 pub(crate) async fn start(mut cli: Cli, runtime: PathBuf) -> Result<()> {
     let _launch = launcher_lock(&runtime)?;
     let running = is_running(&runtime).await?;
-    if running && !cli.change && !overrides(&cli) && !cli.session_only && cli.timeout.is_none() {
-        println!("Screen Answer is already running in the background.");
-        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-            println!("Use --change to reconfigure or stop to quit.");
+    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+    let legacy = cli.change || cli.session_only || overrides(&cli);
+    if running && !cli.settings && !legacy && cli.timeout.is_none() {
+        if !interactive {
+            println!(
+                "Screen Answer is already running. Use --settings to configure or stop to quit."
+            );
             return Ok(());
         }
-        println!(
-            "\n  1. Close this menu (keep running)\n  2. Change settings\n  3. Pause / resume\n  4. Stop Screen Answer\n"
-        );
-        loop {
-            match prompt("Choose [1]: ")?.as_str() {
-                "" | "1" => return Ok(()),
-                "2" => {
-                    cli.change = true;
-                    break;
-                }
-                "3" => return client(&runtime, "toggle-pause").await,
-                "4" => return stop(&runtime).await,
-                _ => println!("Enter a number from 1 to 4."),
-            }
+        let rows = [
+            "Close menu (keep running)",
+            "Settings",
+            "Pause / resume",
+            "Stop Screen Answer",
+        ]
+        .map(String::from);
+        match menu::choose("Screen Answer is already running", &rows, 0)? {
+            Some(1) => cli.settings = true,
+            Some(2) => return client(&runtime, "toggle-pause").await,
+            Some(3) => return stop(&runtime).await,
+            _ => return Ok(()),
         }
+    }
+    if cli.settings && !interactive {
+        bail!("Open --settings in an interactive terminal.");
     }
     let saved = match config::load(&runtime) {
         Ok(saved) => saved,
@@ -86,25 +90,36 @@ pub(crate) async fn start(mut cli: Cli, runtime: PathBuf) -> Result<()> {
         }
         Err(error) => return Err(error),
     };
-    let configure = cli.change
-        || cli.session_only
-        || overrides(&cli)
-        || saved.is_none()
-        || saved.as_ref().is_some_and(|s| s.credential_id.is_none());
-    let mut settings = if configure {
-        setup::configure(
-            &cli,
-            saved.as_ref().map(|s| &s.settings),
-            &mut prompt,
-            &mut io::stdout(),
-        )?
+    let previous = saved.as_ref().map(|s| &s.settings);
+    let has_key = saved.as_ref().is_some_and(|s| s.credential_id.is_some());
+    let quick = !legacy && !has_key && (!cli.settings || previous.is_none());
+    let mut seconds = cli
+        .timeout
+        .or_else(|| saved.as_ref().map(|s| s.timeout))
+        .unwrap_or(config::DEFAULT_TIMEOUT);
+    let mut settings = if legacy {
+        setup::configure(&cli, previous, &mut prompt, &mut io::stdout())?
+    } else if quick {
+        if !interactive {
+            bail!("Open Screen Answer in a terminal to complete setup.");
+        }
+        let Some(settings) = setup::quick(previous)? else {
+            return Ok(());
+        };
+        settings
     } else {
-        saved
-            .as_ref()
-            .context("No configuration.")?
-            .settings
-            .clone()
+        previous.context("No configuration.")?.clone()
     };
+    let mut replace_key = legacy;
+    if cli.settings {
+        match preferences::edit(&mut settings, &mut seconds, has_key)? {
+            preferences::Action::Cancel => return Ok(()),
+            preferences::Action::ForgetKey => return forget_key_locked(&runtime).await,
+            preferences::Action::Apply {
+                replace_key: replace,
+            } => replace_key = replace,
+        }
+    }
     setup::validate_saved(&settings)
         .map_err(|_| anyhow::anyhow!("Invalid saved settings. Use --change."))?;
     let owned = if running {
@@ -123,20 +138,29 @@ pub(crate) async fn start(mut cli: Cli, runtime: PathBuf) -> Result<()> {
     check_hotkeys(
         &cli,
         &mut settings,
-        configure || cli.session_only,
+        legacy || quick || cli.settings,
         owned.as_ref(),
     )?;
     let os_startup = platform::prepare_start(&cli, &runtime)?;
     api::endpoint_url(settings.provider, &settings.model, &settings.base_url)?;
-    let seconds = cli
-        .timeout
-        .or_else(|| saved.as_ref().map(|s| s.timeout))
-        .unwrap_or(config::DEFAULT_TIMEOUT);
-    let reuse = if configure || cli.session_only {
-        None
-    } else {
-        saved.as_ref().and_then(|s| s.credential_id.clone())
-    };
+    // A changed destination must never receive the old credential.
+    let reuse = saved
+        .as_ref()
+        .filter(|s| {
+            !replace_key
+                && s.settings.provider == settings.provider
+                && s.settings.base_url == settings.base_url
+        })
+        .and_then(|s| s.credential_id.clone());
+    if running
+        && cli.settings
+        && reuse.is_some()
+        && saved
+            .as_ref()
+            .is_some_and(|s| s.settings == settings && s.timeout == seconds)
+    {
+        return Ok(());
+    }
     let key = if let Some(id) = &reuse {
         credentials::load(&runtime, &settings, id)
             .await?
@@ -173,7 +197,14 @@ pub(crate) async fn start(mut cli: Cli, runtime: PathBuf) -> Result<()> {
         if let Some(pause) = &settings.pause_keybind {
             println!("Pause/resume: {pause}. Pause clears the result to a dash (-).");
         }
-        println!("\n7/7 — Paste your API key now. Input will be hidden.");
+        let step = if legacy {
+            "7/7 — "
+        } else if quick {
+            "3/3 — "
+        } else {
+            ""
+        };
+        println!("\n{step}Paste your API key now. Input will be hidden.");
         loop {
             match secret::prompt_key("API key (hidden): ") {
                 Ok(key) => break key,
@@ -340,9 +371,7 @@ async fn detach(runtime: &Path, startup: Startup, key: Zeroizing<String>) -> Res
             runtime.join("daemon.log").display()
         );
     }
-    println!(
-        "Running in the background. Answers appear only in the tray. Reconfigure: --change; stop: screen-answer stop"
-    );
+    println!("Running in the background. Open Screen Answer again for settings, pause or stop.");
     Ok(())
 }
 
@@ -367,6 +396,10 @@ pub(crate) async fn stop(runtime: &Path) -> Result<()> {
 
 pub(crate) async fn forget_key(runtime: &Path) -> Result<()> {
     let _launch = launcher_lock(runtime)?;
+    forget_key_locked(runtime).await
+}
+
+async fn forget_key_locked(runtime: &Path) -> Result<()> {
     if is_running(runtime).await? {
         stop(runtime).await?;
     }
@@ -415,6 +448,7 @@ mod tests {
             pause_keybind: Some("Ctrl+Shift+F9".into()),
             mode: crate::mode::AnswerMode::Digits,
             selection: crate::mode::SelectionMode::Single,
+            appearance: Default::default(),
         };
         assert!(owned_key("Control+Shift+F8", Some(&owned)));
         assert!(owned_key("Shift+Ctrl+F9", Some(&owned)));

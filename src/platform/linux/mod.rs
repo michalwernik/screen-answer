@@ -109,7 +109,7 @@ impl Ui {
         startup: Startup,
         _controls: UnboundedSender<Control>,
     ) -> Result<Self> {
-        let bar = tray::Bar::spawn(settings.mode, settings.selection).await?;
+        let bar = tray::Bar::spawn(settings.mode, settings.selection, settings.appearance).await?;
         let binding = keybind::Binding::install(
             runtime,
             startup.niri_config,
@@ -123,7 +123,7 @@ impl Ui {
     }
     pub async fn demo(mode: AnswerMode, selection: SelectionMode) -> Result<Self> {
         Ok(Self {
-            bar: tray::Bar::spawn(mode, selection).await?,
+            bar: tray::Bar::spawn(mode, selection, crate::display::Appearance::default()).await?,
             binding: None,
         })
     }

@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 
-from smoke import API, BINARY, FAKE_IMAGE, ROOT, wait_for
+from smoke import API, BINARY, FAKE_IMAGE, ROOT, interactive_start, wait_for
 
 KEY = 'test-secret-never-log'
 
@@ -196,6 +196,16 @@ def main():
             flags = ['--provider', 'anthropic', '--model', 'test-model', '--base-url',
                      f'http://127.0.0.1:{server.server_port}/v1', '--keybind', 'Print',
                      '--pause-keybind', 'Ctrl+Shift+F9', '--selection', 'single', '--mode', 'digits', '--timeout', '20']
+            # Exercise the arrow-key UI against the disposable keyring, not a live API.
+            quick_args = [str(BINARY), '--runtime-dir', str(root / 'quick'), '--niri-config', str(base)]
+            interactive_start(quick_args, env, [('Choose AI service', b'\x1b')], 'Choose AI service')
+            assert not (root / 'quick' / 'settings.json').exists()
+            transcript = interactive_start(quick_args, env, [
+                ('Choose AI service', b'1'), ('Choose model', b'\r'),
+                ('API key (hidden): ', 'test-secret-never-log')])
+            assert '3/3' in transcript and '7/7' not in transcript
+            cli(['forget-key'], selected_args=quick_args)
+            assert count_credentials() == 0 and API.count == 0
             wizard(args + flags, env)
             original = (runtime / 'settings.json').read_bytes()
             original_id = settings()['credential_id']
@@ -217,6 +227,17 @@ def main():
             restarted = cli(['--timeout', '90'])
             assert b'API key' not in restarted.stdout
             assert settings()['timeout'] == 90 and settings()['credential_id'] == original_id
+            original = (runtime / 'settings.json').read_bytes()
+            # A draft can be discarded. Saving only appearance reuses the same credential.
+            pid = worker_pid()
+            edit_margin = [('Stop Screen Answer', b'2'), ('Discard changes', b'2'),
+                           ('Margin', b'\x1b[B\x1b[B\x1b[C'), ('Margin      +1', b'\x1b')]
+            interactive_start(args, env, edit_margin + [('Discard changes', b'\x1b')], 'already running')
+            assert worker_pid() == pid and (runtime / 'settings.json').read_bytes() == original
+            transcript = interactive_start(args, env, edit_margin + [('Discard changes', b'7')])
+            assert 'API key (hidden)' not in transcript
+            assert settings()['appearance']['margin'] == 1 and settings()['credential_id'] == original_id
+            assert count_credentials() == 1 and API.count == 1
             original = (runtime / 'settings.json').read_bytes()
             # The current worker stays alive throughout a cancelled --change.
             pid = worker_pid()

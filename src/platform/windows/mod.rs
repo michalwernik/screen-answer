@@ -88,6 +88,7 @@ impl Ui {
             native: ui::Ui::spawn(
                 settings.mode,
                 settings.selection,
+                settings.appearance,
                 &settings.keybind,
                 settings.pause_keybind.as_deref(),
                 controls,

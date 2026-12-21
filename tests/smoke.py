@@ -138,7 +138,7 @@ def interactive_start(args, env, answers, expected='Running in the background'):
                     pending = pending.split(marker, 1)[1]
                     if marker.startswith(b'API key (hidden):'):
                         assert termios.tcgetattr(master)[3] & termios.ECHO == 0, 'Key prompt printed before echo was disabled'
-                    os.write(master, answer.encode() + b'\n')
+                    os.write(master, answer if isinstance(answer, bytes) else answer.encode() + b'\n')
                     step += 1
         else:
             raise AssertionError('Wizard timed out')
@@ -383,7 +383,7 @@ def main():
                         cli('status')
                         menu_args = [str(BINARY), '--runtime-dir', str(runtime)]
                         for choice in ['', '3', '3', '4']:
-                            menu = interactive_start(menu_args, env, [('Choose [1]: ', choice)], 'already running')
+                            menu = interactive_start(menu_args, env, [('Stop Screen Answer', choice.encode() or b'\r')], 'already running')
                             assert 'Stop Screen Answer' in menu and 'API key' not in menu
                             if choice != '4':
                                 cli('status')

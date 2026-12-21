@@ -39,7 +39,7 @@ use windows_sys::Win32::{
 
 use crate::{
     Control,
-    display::{State, cell_states, render_cell},
+    display::{Appearance, State, cell_states, render_cell_with_appearance},
     mode::{AnswerMode, SelectionMode},
 };
 
@@ -58,6 +58,7 @@ impl Ui {
     pub async fn spawn(
         mode: AnswerMode,
         selection: SelectionMode,
+        appearance: Appearance,
         keybind: &str,
         pause: Option<&str>,
         controls: UnboundedSender<Control>,
@@ -75,17 +76,24 @@ impl Ui {
                 name: pause.to_owned(),
             });
         }
-        Self::start(mode, selection, Some(Bindings { keys, controls })).await
+        Self::start(
+            mode,
+            selection,
+            appearance,
+            Some(Bindings { keys, controls }),
+        )
+        .await
     }
 
     /// Synthetic-answer demo: no global shortcut is registered or altered.
     pub async fn demo(mode: AnswerMode, selection: SelectionMode) -> Result<Self> {
-        Self::start(mode, selection, None).await
+        Self::start(mode, selection, Appearance::default(), None).await
     }
 
     async fn start(
         mode: AnswerMode,
         selection: SelectionMode,
+        appearance: Appearance,
         binding: Option<Bindings>,
     ) -> Result<Self> {
         let (commands, receiver) = mpsc::channel();
@@ -98,14 +106,15 @@ impl Ui {
         let thread = thread::Builder::new()
             .name("screen-answer-win32".into())
             .spawn(move || {
-                let mut native = match Native::new(mode, selection, binding, thread_dispatch) {
-                    Ok(native) => native,
-                    Err(error) => {
-                        let message = format!("{error:#}");
-                        let _ = ready.send(Err(error));
-                        return Err(anyhow!(message));
-                    }
-                };
+                let mut native =
+                    match Native::new(mode, selection, appearance, binding, thread_dispatch) {
+                        Ok(native) => native,
+                        Err(error) => {
+                            let message = format!("{error:#}");
+                            let _ = ready.send(Err(error));
+                            return Err(anyhow!(message));
+                        }
+                    };
                 native.publish();
                 // Cancellation of spawn must not leave a detached native UI running.
                 if ready.send(Ok(())).is_err() {
@@ -419,6 +428,7 @@ struct Native {
     registered_hotkeys: Vec<i32>,
     events: Box<Events>,
     mode: AnswerMode,
+    appearance: Appearance,
     state: State,
     foreground: Foreground,
     slots: Vec<Slot>,
@@ -428,6 +438,7 @@ impl Native {
     fn new(
         mode: AnswerMode,
         selection: SelectionMode,
+        appearance: Appearance,
         binding: Option<Bindings>,
         dispatch: Arc<Dispatch>,
     ) -> Result<Self> {
@@ -459,6 +470,7 @@ impl Native {
                 theme_changed: Cell::new(false),
             }),
             mode,
+            appearance,
             state: State::Idle,
             foreground: system_foreground(),
             slots: (0..count).map(|_| Slot::default()).collect(),
@@ -603,7 +615,8 @@ impl Native {
             .map(|state| {
                 state
                     .map(|state| {
-                        let mut icon = render_cell(state, self.mode);
+                        let mut icon =
+                            render_cell_with_appearance(state, self.mode, self.appearance);
                         tint_foreground(&mut icon, foreground);
                         OwnedIcon::new(&icon)
                     })
@@ -889,6 +902,7 @@ fn win_error(operation: &str) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::display::render_cell;
 
     #[test]
     fn windows_order_reverses_only_active_answers() {
