@@ -20,8 +20,8 @@ pub enum SelectionMode {
 impl SelectionMode {
     pub fn description(self) -> &'static str {
         match self {
-            Self::Single => "jedna poprawna odpowiedź",
-            Self::Multiple => "wiele poprawnych odpowiedzi",
+            Self::Single => "one correct answer",
+            Self::Multiple => "multiple correct answers",
         }
     }
 }
@@ -36,8 +36,8 @@ impl AnswerMode {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::Digits => "cyfry 1–9 (A–I)",
-            Self::Dots => "kropki 1–6 (A–F)",
+            Self::Digits => "digits 1–9 (A–I)",
+            Self::Dots => "dots 1–6 (A–F)",
         }
     }
 }

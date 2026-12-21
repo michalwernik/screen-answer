@@ -42,5 +42,5 @@ impl Drop for Listener {
 pub async fn connect(runtime: &Path) -> Result<ClientStream> {
     UnixStream::connect(runtime.join("control.sock"))
         .await
-        .context("Program nie działa.")
+        .context("Program is not running.")
 }

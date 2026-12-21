@@ -245,7 +245,7 @@ fn anthropic_schema_preserves_thinking_and_rejects_incomplete_outputs() {
         let error = api.extract(&stopped).unwrap_err().to_string();
         assert!(!error.contains("private"));
         if stop == "max_tokens" {
-            assert!(error.contains("4096") && error.contains("myślenie"));
+            assert!(error.contains("4096") && error.contains("thinking"));
         }
     }
 }
@@ -365,7 +365,7 @@ async fn rejects_http_errors_redirects_and_malformed_responses() {
             assert!(error.contains(&format!("HTTP {status}")), "{error}");
         }
         if status == 404 {
-            assert!(error.contains("nazwę") && !error.contains("klucz"));
+            assert!(error.contains("name") && !error.contains("key"));
         }
         timeout_server(server).await;
     }
@@ -393,7 +393,7 @@ async fn request_timeout_is_bounded() {
             .await
             .unwrap_err()
             .to_string()
-            .contains("limit czasu")
+            .contains("timed out")
     );
     assert!(start.elapsed() < Duration::from_secs(3));
     server.abort();

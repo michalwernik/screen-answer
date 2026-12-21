@@ -88,7 +88,7 @@ class API(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def expected_cell_pixels(n, mode, prefixed=False):
+def expected_cell_pixels(n, mode):
     if mode == 'dots':
         centers = {
             1: [(16,16)], 2: [(10,16),(22,16)], 3: [(16,10),(10,22),(22,22)],
@@ -106,9 +106,6 @@ def expected_cell_pixels(n, mode, prefixed=False):
         }
         pixels = {(9+col*3+dx, 5+row*3+dy) for row,bits in enumerate(glyphs[n])
                   for col in range(5) if bits & (1 << (4-col)) for dy in range(3) for dx in range(3)}
-    if prefixed:
-        pixels = {(x+4,y) for x,y in pixels}
-        pixels |= {(x,y) for y in range(5,11) for x in range(3,6 if y < 9 else 5)}
     return pixels
 
 
@@ -139,7 +136,7 @@ def interactive_start(args, env, answers):
                 marker = marker.encode()
                 if marker in pending:
                     pending = pending.split(marker, 1)[1]
-                    if marker.startswith(b'Klucz API (ukryty):'):
+                    if marker.startswith(b'API key (hidden):'):
                         assert termios.tcgetattr(master)[3] & termios.ECHO == 0, 'Key prompt printed before echo was disabled'
                     os.write(master, answer.encode() + b'\n')
                     step += 1
@@ -151,7 +148,7 @@ def interactive_start(args, env, answers):
         assert step == len(answers), transcript
         assert b'test-secret-never-log' not in transcript, transcript
         assert b'test-invisible' not in transcript, transcript
-        assert 'Działa w tle'.encode() in transcript, transcript
+        assert b'Running in the background' in transcript, transcript
         return transcript.decode()
     finally:
         os.close(master)
@@ -239,7 +236,7 @@ def main():
                 idle = pixmap()
                 assert_watcher_has_cells(service, 1)
                 assert_transparent_no_hover()
-                assert b'Program dzia' in cli('status')
+                assert b'The app is running' in cli('status')
                 assert cli('trigger') == b''
                 assert API.received.wait(5)
                 busy = wait_for(lambda: (p if (p := pixmap()) != idle else None))
@@ -308,7 +305,7 @@ def main():
                             if not chunk:
                                 break
                             transcript += chunk
-                            if b'Klucz API (ukryty):' in transcript and not sent:
+                            if b'API key (hidden):' in transcript and not sent:
                                 assert termios.tcgetattr(master)[3] & termios.ECHO == 0
                                 os.write(master, b'test-secret-never-log\n')
                                 sent = True
@@ -318,13 +315,13 @@ def main():
                     assert os.waitstatus_to_exitcode(status) == 0, transcript
                     assert sent
                     assert b'test-secret-never-log' not in transcript, transcript
-                    assert 'Działa w tle'.encode() in transcript, transcript
+                    assert b'Running in the background' in transcript, transcript
                     cli('status')
                     assert 'Ctrl+Shift+F8 repeat=false' in (runtime / 'niri-overlay.kdl').read_text()
                     duplicate = subprocess.run([str(BINARY), '--runtime-dir', str(runtime)], env=env, capture_output=True, timeout=5)
                     assert duplicate.returncode == 0
-                    assert 'już działa'.encode() in duplicate.stdout
-                    assert b'Klucz API' not in duplicate.stdout
+                    assert b'already running' in duplicate.stdout
+                    assert b'API key' not in duplicate.stdout
                     control = socket.socket(socket.AF_UNIX)
                     control.connect(str(runtime / 'control.sock'))
                     daemon_pid = struct.unpack('3i', control.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
@@ -354,25 +351,25 @@ def main():
                 (runtime / 'settings.json').unlink()
                 wizard_args = args + ['--niri-config', str(base)]
                 cases = [
-                    ([('Dostawca [', 'claude'), ('Model: ', 'wizard-model'), ('Skrót [', ''), ('Skrót pauzy [brak]: ', 'Ctrl+Shift+F9'), ('Odpowiedzi [', ''), ('Tryb [', ''),
-                      ('Klucz API (ukryty): ', ''), ('Klucz API (ukryty): ', 'test-invisible\u200b-key'),
-                      ('Klucz API (ukryty): ', 'test-secret-never-log')],
+                    ([('Provider [', 'claude'), ('Model: ', 'wizard-model'), ('Shortcut [', ''), ('Pause shortcut [none]: ', 'Ctrl+Shift+F9'), ('Answers [', ''), ('Mode [', ''),
+                      ('API key (hidden): ', ''), ('API key (hidden): ', 'test-invisible\u200b-key'),
+                      ('API key (hidden): ', 'test-secret-never-log')],
                      'anthropic', 'wizard-model', 'Print', 'https://api.anthropic.com/v1', 'Ctrl+Shift+F9'),
-                    ([('Dostawca [', ''), ('Model [wizard-model]: ', ''), ('Skrót [Print]: ', ''), ('Skrót pauzy [Ctrl+Shift+F9]: ', ''), ('Odpowiedzi [', ''), ('Tryb [', ''),
-                      ('Klucz API (ukryty): ', 'test-secret-never-log')],
+                    ([('Provider [', ''), ('Model [wizard-model]: ', ''), ('Shortcut [Print]: ', ''), ('Pause shortcut [Ctrl+Shift+F9]: ', ''), ('Answers [', ''), ('Mode [', ''),
+                      ('API key (hidden): ', 'test-secret-never-log')],
                      'anthropic', 'wizard-model', 'Print', 'https://api.anthropic.com/v1', 'Ctrl+Shift+F9'),
-                    ([('Dostawca [', '4'), ('Model: ', 'gemini-test'), ('Skrót [Print]: ', 'Ctrl+F8'), ('Skrót pauzy [Ctrl+Shift+F9]: ', 'off'), ('Odpowiedzi [', ''), ('Tryb [', ''),
-                      ('Klucz API (ukryty): ', 'test-secret-never-log')],
+                    ([('Provider [', '4'), ('Model: ', 'gemini-test'), ('Shortcut [Print]: ', 'Ctrl+F8'), ('Pause shortcut [Ctrl+Shift+F9]: ', 'off'), ('Answers [', ''), ('Mode [', ''),
+                      ('API key (hidden): ', 'test-secret-never-log')],
                      'gemini', 'gemini-test', 'Ctrl+F8', 'https://generativelanguage.googleapis.com/v1beta', None),
-                    ([('Dostawca [', '5'), ('Adres API: ', f'http://127.0.0.1:{server.server_port}/v1'),
-                      ('Model: ', 'local-vision-model'), ('Skrót [Ctrl+F8]: ', 'PrintScreen'), ('Skrót pauzy [brak]: ', ''), ('Odpowiedzi [', ''), ('Tryb [', ''),
-                      ('Klucz API (ukryty): ', 'test-secret-never-log')],
+                    ([('Provider [', '5'), ('API URL: ', f'http://127.0.0.1:{server.server_port}/v1'),
+                      ('Model: ', 'local-vision-model'), ('Shortcut [Ctrl+F8]: ', 'PrintScreen'), ('Pause shortcut [none]: ', ''), ('Answers [', ''), ('Mode [', ''),
+                      ('API key (hidden): ', 'test-secret-never-log')],
                      'openai', 'local-vision-model', 'Print', f'http://127.0.0.1:{server.server_port}/v1', None),
                 ]
                 try:
                     for answers, provider, model, keybind, base_url, pause in cases:
                         transcript = interactive_start(wizard_args, env, answers)
-                        for step in ['1/7', '2/7', '3/7', '4/7', '5/7', '6/7', '7/7', '9 opcji (A–I)']:
+                        for step in ['1/7', '2/7', '3/7', '4/7', '5/7', '6/7', '7/7', '9 choices (A–I)']:
                             assert step in transcript
                         actual = json.loads((runtime / 'settings.json').read_text())
                         expected = dict(provider=provider, model=model, keybind=keybind, base_url=base_url, mode='digits', selection='single', timeout=60)
@@ -392,10 +389,10 @@ def main():
                         provider='anthropic', model='claud-opus-5-5',
                         base_url='https://api.anthropic.com/v1', keybind='Print')))
                     transcript = interactive_start(wizard_args, env, [
-                        ('Dostawca [', ''), ('Model: ', '3'), ('Skrót [Print]: ', ''), ('Skrót pauzy [brak]: ', ''), ('Odpowiedzi [', ''), ('Tryb [', ''),
-                        ('Klucz API (ukryty): ', 'test-secret-never-log')])
+                        ('Provider [', ''), ('Model: ', '3'), ('Shortcut [Print]: ', ''), ('Pause shortcut [none]: ', ''), ('Answers [', ''), ('Mode [', ''),
+                        ('API key (hidden): ', 'test-secret-never-log')])
                     assert '3. Claude Opus 5.5 — claude-opus-5-5' in transcript
-                    assert 'Poprzednia nazwa modelu jest nieprawidłowa' in transcript
+                    assert 'The previous model name is invalid' in transcript
                     assert '4096' in transcript
                     assert json.loads((runtime / 'settings.json').read_text())['model'] == 'claude-opus-5-5'
                     cli('stop')
@@ -411,7 +408,7 @@ def main():
                         interactive_start(wizard_args + [
                             '--provider', 'anthropic', '--model', model,
                             '--base-url', startup['settings']['base_url'], '--keybind', 'Print', '--pause-keybind', 'off', '--mode', 'digits', '--selection', 'single'], env,
-                            [('Klucz API (ukryty): ', 'test-secret-never-log')])
+                            [('API key (hidden): ', 'test-secret-never-log')])
                         control = socket.socket(socket.AF_UNIX)
                         control.connect(str(runtime / 'control.sock'))
                         daemon_pid = struct.unpack('3i', control.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
@@ -431,7 +428,7 @@ def main():
                     API.max_choices = 6
                     dot_args = wizard_args + ['--provider', 'anthropic', '--model', 'test-model',
                         '--base-url', startup['settings']['base_url'], '--keybind', 'Print', '--pause-keybind', 'off', '--selection', 'single']
-                    interactive_start(dot_args, env, [('Tryb [', '2'), ('Klucz API (ukryty): ', 'test-secret-never-log')])
+                    interactive_start(dot_args, env, [('Mode [', '2'), ('API key (hidden): ', 'test-secret-never-log')])
                     assert json.loads((runtime / 'settings.json').read_text())['mode'] == 'dots'
                     control = socket.socket(socket.AF_UNIX)
                     control.connect(str(runtime / 'control.sock'))
@@ -457,7 +454,7 @@ def main():
                     assert API.received.wait(5)
                     wait_for(lambda: pixmap() == error)
                     cli('stop')
-                    assert 'limitem 6 opcji' in (runtime / 'daemon.log').read_text()
+                    assert 'limit of 6 choices' in (runtime / 'daemon.log').read_text()
                     print('PASS: dots mode 1–6, exact five/six dot layouts, transparent pixels, no hover metadata, rejects 7')
 
                     API.multiple = True
@@ -466,9 +463,9 @@ def main():
                         multi_args = wizard_args + ['--provider', 'anthropic', '--model', 'test-model',
                             '--base-url', startup['settings']['base_url'], '--keybind', 'Print', '--pause-keybind', 'Ctrl+Shift+F9']
                         transcript = interactive_start(multi_args, env, [
-                            ('Odpowiedzi [', '2'), ('Tryb [', '1' if display == 'digits' else '2'),
-                            ('Klucz API (ukryty): ', 'test-secret-never-log')])
-                        assert transcript.index('Odpowiedzi [') < transcript.index('Tryb [')
+                            ('Answers [', '2'), ('Mode [', '1' if display == 'digits' else '2'),
+                            ('API key (hidden): ', 'test-secret-never-log')])
+                        assert transcript.index('Answers [') < transcript.index('Mode [')
                         settings = json.loads((runtime / 'settings.json').read_text())
                         assert settings['selection'] == 'multiple' and settings['mode'] == display
                         assert settings['pause_keybind'] == 'Ctrl+Shift+F9'
@@ -491,7 +488,7 @@ def main():
                             return sorted(slot for slot, cell in cells.items() if tray_property('Status', cell) == 'Active')
 
                         assert active_slots() == [0]
-                        API.output = ['2', '1']  # normalize to 1'2, not response order
+                        API.output = ['2', '1']  # display 12, not response order
                         API.received.clear()
                         API.release.clear()
                         cli('trigger')
@@ -502,7 +499,7 @@ def main():
                         wait_for(lambda: active_slots() == [0, 1])
                         for slot, value in enumerate([1,2]):
                             pixels = assert_transparent_no_hover(cells[slot])
-                            assert {(i%32,i//32) for i,p in enumerate(pixels) if p[0]} == expected_cell_pixels(value, display, slot > 0)
+                            assert {(i%32,i//32) for i,p in enumerate(pixels) if p[0]} == expected_cell_pixels(value, display)
                         time.sleep(0.8)  # hotkey debounce
 
                         # Longest possible answer must not be squeezed, truncated or duplicated.
@@ -513,7 +510,7 @@ def main():
                         wait_for(lambda: active_slots() == list(range(max_choices)))
                         for slot in range(max_choices):
                             pixels = assert_transparent_no_hover(cells[slot])
-                            assert {(i%32,i//32) for i,p in enumerate(pixels) if p[0]} == expected_cell_pixels(slot+1, display, slot > 0)
+                            assert {(i%32,i//32) for i,p in enumerate(pixels) if p[0]} == expected_cell_pixels(slot+1, display)
                         time.sleep(0.8)
 
                         # Pausing a full answer clears every trailing cell and shows the exact idle dash.
@@ -566,7 +563,7 @@ def main():
                         wait_for(lambda: active_slots() == [0] and pixmap() == error)
                         cli('stop')
                         assert loaded.read_text() == str(base)
-                    print('PASS: multiple-selection wizard, 1\'2 digits/dots, full-size cells up to 9/6 answers, pause/resume to identical idle dash, no paused capture/API, cancel late result, duplicate rejection, stop')
+                    print('PASS: multiple-selection wizard, adjacent digits and separate dot groups, full-size cells up to 9/6 answers, pause/resume to identical idle dash, no paused capture/API, cancel late result, duplicate rejection, stop')
                 finally:
                     subprocess.run(args + ['stop'], env=env, capture_output=True, timeout=15)
             finally:

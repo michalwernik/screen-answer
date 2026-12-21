@@ -38,9 +38,9 @@ Invoke-Checked $Executable @("--help")
 if ($ShowTray) {
     Invoke-Checked $Executable @("doctor")
     Write-Host "Check the notification area (including its overflow drawer): no frame or tooltip."
-    Write-Host "Synthetic digits: 1'2'3. No screenshot, API key, API request, or hotkey registration."
+    Write-Host "Synthetic digits: 123. No screenshot, API key, API request, or hotkey registration."
     Invoke-Checked $Executable @("--selection", "multiple", "--mode", "digits", "demo", "1'2'3")
-    Write-Host "Synthetic dots: groups 1'2'5'6, separated by apostrophes."
+    Write-Host "Synthetic dots: four groups of 1, 2, 5 and 6 dots."
     Invoke-Checked $Executable @("--selection", "multiple", "--mode", "dots", "demo", "1'2'5'6")
     Write-Host "Tray demos completed. Appearance must be confirmed visually on this Windows machine."
 } else {

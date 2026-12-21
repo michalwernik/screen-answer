@@ -7,16 +7,16 @@ pub struct Choices(u16);
 impl Choices {
     pub fn new(values: &[u8]) -> Result<Self> {
         if values.is_empty() || values.len() > 9 {
-            bail!("Oczekiwano od jednej do dziewięciu różnych odpowiedzi.");
+            bail!("Expected one to nine distinct answers.");
         }
         let mut mask = 0u16;
         for &value in values {
             if !(1..=9).contains(&value) {
-                bail!("Odpowiedź jest poza zakresem 1–9.");
+                bail!("Answer is outside the range 1–9.");
             }
             let bit = 1u16 << (value - 1);
             if mask & bit != 0 {
-                bail!("Model powtórzył tę samą odpowiedź.");
+                bail!("Model repeated the same answer.");
             }
             mask |= bit;
         }
@@ -50,7 +50,7 @@ pub fn parse_answer(text: &str) -> Result<Answer> {
     match text.as_bytes() {
         [b'1'..=b'9'] => Ok(Answer::Choice(text.as_bytes()[0] - b'0')),
         [b'?'] => Ok(Answer::Unknown),
-        _ => bail!("Model zwrócił nieprawidłowy format odpowiedzi (oczekiwano 1–9 albo ?)."),
+        _ => bail!("Model returned an invalid answer format (expected 1–9 or ?)."),
     }
 }
 
@@ -63,7 +63,7 @@ pub fn parse_multiple_answer(text: &str) -> Result<Answer> {
         .split('\'')
         .map(|part| match part.as_bytes() {
             [b'1'..=b'9'] => Ok(part.as_bytes()[0] - b'0'),
-            _ => bail!("Nieprawidłowy format wielu odpowiedzi (oczekiwano np. 1'2 albo ?)."),
+            _ => bail!("Invalid multiple-answer format (expected e.g. 1'2 or ?)."),
         })
         .collect();
     Ok(Answer::Multiple(Choices::new(&values?)?))

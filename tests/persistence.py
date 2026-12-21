@@ -42,7 +42,7 @@ def wizard(args, env, *, cancel=False, before_key=None, success=True):
             if not chunk:
                 break
             transcript += chunk
-            if not sent and b'Klucz API (ukryty):' in transcript:
+            if not sent and b'API key (hidden):' in transcript:
                 import termios
                 assert termios.tcgetattr(master)[3] & termios.ECHO == 0
                 if before_key:
@@ -57,7 +57,8 @@ def wizard(args, env, *, cancel=False, before_key=None, success=True):
         assert sent, transcript.decode(errors='replace')
         assert (code == 0) == success, transcript.decode(errors='replace')
         assert KEY.encode() not in transcript
-        assert (b'Dzia' in transcript and b'w tle' in transcript) if success else True
+        if success:
+            assert b'Running in the background' in transcript
         return transcript
     finally:
         os.close(master)
@@ -203,7 +204,7 @@ def main():
             assert_private_files()
             cli(['stop'])
             quick = cli()
-            assert b'Konfiguracja' not in quick.stdout and b'Klucz API' not in quick.stdout
+            assert b'Step-by-step setup' not in quick.stdout and b'API key' not in quick.stdout
             assert (runtime / 'settings.json').read_bytes() == original
             assert_private_files()
             API.received.clear()
@@ -214,7 +215,7 @@ def main():
             # Restarting a running worker with unchanged shortcuts must not
             # treat its own bindings as external conflicts or ask for the key.
             restarted = cli(['--timeout', '90'])
-            assert b'Klucz API' not in restarted.stdout
+            assert b'API key' not in restarted.stdout
             assert settings()['timeout'] == 90 and settings()['credential_id'] == original_id
             original = (runtime / 'settings.json').read_bytes()
             # The current worker stays alive throughout a cancelled --change.

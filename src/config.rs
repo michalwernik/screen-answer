@@ -79,13 +79,13 @@ pub(crate) async fn cleanup_retired(runtime: &Path, saved: Saved) {
         match Transaction::install(runtime, &cleaned) {
             Ok(mut transaction) => transaction.commit(),
             Err(_) => {
-                eprintln!("Nie udało się zapisać wyniku porządkowania odwołań do starych kluczy.")
+                eprintln!("Failed to save cleanup results for old key references.")
             }
         }
     }
     if !cleaned.retired_credentials.is_empty() {
         eprintln!(
-            "Stare klucze oczekują na usunięcie z magazynu. Odblokuj magazyn i użyj forget-key, aby usunąć wszystkie zapisane klucze tej konfiguracji."
+            "Old keys await deletion from the credential store. Unlock the store and use forget-key to delete all saved keys for this configuration."
         );
     }
 }
@@ -95,15 +95,15 @@ pub(crate) fn load(runtime: &Path) -> Result<Option<Saved>> {
         return Ok(None);
     };
     let saved: Saved = serde_json::from_slice(&bytes).map_err(|_| {
-        anyhow::anyhow!("Uszkodzona konfiguracja. Użyj --change, aby ustawić program ponownie.")
+        anyhow::anyhow!("Corrupt configuration. Use --change to set up the app again.")
     })?;
     ensure!(
         (5..=300).contains(&saved.timeout),
-        "Nieprawidłowy zapisany limit czasu. Użyj --change."
+        "Invalid saved timeout. Use --change."
     );
     ensure!(
         saved.retired_credentials.len() + usize::from(saved.credential_id.is_some()) <= 32,
-        "Zbyt wiele odwołań do starych kluczy. Użyj forget-key."
+        "Too many old key references. Use forget-key."
     );
     for id in saved
         .credential_id
@@ -112,7 +112,7 @@ pub(crate) fn load(runtime: &Path) -> Result<Option<Saved>> {
     {
         ensure!(
             (32..=128).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit()),
-            "Nieprawidłowe odwołanie do klucza. Użyj --change."
+            "Invalid key reference. Use --change."
         );
     }
     Ok(Some(saved))
@@ -123,29 +123,29 @@ fn read_raw(runtime: &Path) -> Result<Option<Vec<u8>>> {
     match fs::symlink_metadata(&path) {
         Ok(meta) => ensure!(
             meta.is_file() && !meta.file_type().is_symlink(),
-            "Konfiguracja musi być zwykłym plikiem."
+            "Configuration must be a regular file."
         ),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => bail!("Nie można sprawdzić pliku konfiguracji."),
+        Err(_) => bail!("Cannot inspect the configuration file."),
     }
     let file = platform::open_private_file(&path, false, true)
-        .map_err(|_| anyhow::anyhow!("Nie można bezpiecznie otworzyć konfiguracji."))?;
+        .map_err(|_| anyhow::anyhow!("Cannot securely open the configuration."))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         let meta = file.metadata()?;
         ensure!(
             meta.is_file() && meta.nlink() == 1 && meta.uid() == unsafe { libc::geteuid() },
-            "Nieprawidłowy właściciel lub typ pliku konfiguracji."
+            "Invalid configuration file owner or type."
         );
     }
     let mut bytes = Vec::new();
     file.take(MAX_CONFIG + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| anyhow::anyhow!("Nie można odczytać konfiguracji."))?;
+        .map_err(|_| anyhow::anyhow!("Cannot read the configuration."))?;
     ensure!(
         bytes.len() as u64 <= MAX_CONFIG,
-        "Plik konfiguracji jest za duży."
+        "Configuration file is too large."
     );
     Ok(Some(bytes))
 }
@@ -153,7 +153,7 @@ fn read_raw(runtime: &Path) -> Result<Option<Vec<u8>>> {
 fn replace(runtime: &Path, bytes: &[u8]) -> Result<()> {
     ensure!(
         bytes.len() as u64 <= MAX_CONFIG,
-        "Konfiguracja jest za duża."
+        "Configuration is too large."
     );
     let temporary = runtime.join(format!(".settings-{}.tmp", credentials::new_id()?));
     let result: Result<()> = (|| {
@@ -171,8 +171,9 @@ fn replace(runtime: &Path, bytes: &[u8]) -> Result<()> {
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
     }
-    result
-        .context("Nie można atomowo zapisać konfiguracji; poprzednia nie została celowo usunięta.")
+    result.context(
+        "Cannot save configuration atomically; the previous file was not deliberately removed.",
+    )
 }
 
 /// Keep the old bytes until startup has actually reported readiness. Secrets are
@@ -207,13 +208,11 @@ impl Drop for Transaction {
                 None => match fs::remove_file(self.runtime.join("settings.json")) {
                     Ok(()) => Ok(()),
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    Err(_) => Err(anyhow::anyhow!(
-                        "Nie można usunąć niezatwierdzonej konfiguracji."
-                    )),
+                    Err(_) => Err(anyhow::anyhow!("Cannot remove uncommitted configuration.")),
                 },
             };
             if restored.is_err() {
-                eprintln!("Nie udało się przywrócić poprzedniej konfiguracji; użyj --change.");
+                eprintln!("Failed to restore the previous configuration; use --change.");
             }
         }
     }

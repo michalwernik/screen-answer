@@ -4,8 +4,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 const MAX_KEY_LEN: usize = 4096;
 
-const ASCII_ONLY: &str =
-    "Klucz API może zawierać tylko widoczne znaki ASCII. Wklej sam klucz, bez dodatkowego tekstu.";
+const ASCII_ONLY: &str = "API keys must contain only printable ASCII characters. Paste only the key, without extra text.";
 
 #[derive(Debug)]
 pub struct InvalidKey(&'static str);
@@ -120,7 +119,7 @@ fn read_edited_key(console: &mut impl Console) -> Result<Zeroizing<String>> {
             10 | 13 => {
                 if bytes[..len].iter().all(|b| *b == b' ') {
                     return Err(InvalidKey(
-                        "Klucz nie może być pusty. Wklej go tutaj i naciśnij Enter.",
+                        "The key cannot be empty. Paste it here and press Enter.",
                     )
                     .into());
                 }
@@ -144,17 +143,15 @@ fn read_edited_key(console: &mut impl Console) -> Result<Zeroizing<String>> {
             22 => {
                 let paste = console
                     .read_paste()
-                    .map_err(|_| {
-                        InvalidKey("Nie udało się odczytać tekstu do wklejenia. Spróbuj ponownie.")
-                    })?
+                    .map_err(|_| InvalidKey("Cannot read text to paste. Try again."))?
                     .ok_or(InvalidKey(
-                        "Brak tekstu do wklejenia. Użyj funkcji Wklej swojego terminala.",
+                        "No text to paste. Use the Paste command in your terminal.",
                     ))?;
                 append_paste(&mut bytes, &mut len, &paste)?;
             }
             0x20..=0x7e => {
                 if len == MAX_KEY_LEN {
-                    return Err(InvalidKey("Klucz API przekracza limit 4096 znaków.").into());
+                    return Err(InvalidKey("API key exceeds the 4096-character limit.").into());
                 }
                 bytes[len] = *unit as u8;
                 len += 1;
@@ -173,10 +170,10 @@ fn append_paste(bytes: &mut [u8; MAX_KEY_LEN], len: &mut usize, paste: &[u16]) -
         .map_or(0, |i| i + 1);
     let paste = &paste[..end];
     if paste.is_empty() {
-        return Err(InvalidKey("Schowek nie zawiera klucza API.").into());
+        return Err(InvalidKey("The clipboard contains no API key.").into());
     }
     if paste.len() > MAX_KEY_LEN - *len {
-        return Err(InvalidKey("Klucz API przekracza limit 4096 znaków.").into());
+        return Err(InvalidKey("API key exceeds the 4096-character limit.").into());
     }
     if !paste.iter().all(|c| (0x20..=0x7e).contains(c)) {
         return Err(InvalidKey(ASCII_ONLY).into());
@@ -203,7 +200,7 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    const LABEL: &str = "Klucz API (ukryty): ";
+    const LABEL: &str = "API key (hidden): ";
 
     struct FakeConsole {
         input: VecDeque<u32>,

@@ -70,7 +70,7 @@ impl Tray for Indicator {
         ksni::ToolTip::default()
     }
     fn icon_pixmap(&self) -> Vec<Icon> {
-        let image = display::render_cell(self.state, self.mode, self.slot > 0);
+        let image = display::render_cell(self.state, self.mode);
         vec![Icon {
             width: image.width,
             height: image.height,

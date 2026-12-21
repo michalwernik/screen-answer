@@ -171,7 +171,7 @@ pub fn validate_keybind_pair(keybind: &str, pause: Option<&str>) -> Result<()> {
     if let Some(pause) = pause
         && hotkey == parse_keybind(pause)?
     {
-        bail!("Skrót pauzy musi być inny niż skrót analizy.");
+        bail!("Pause and analysis keybinds must differ.");
     }
     Ok(())
 }
@@ -204,13 +204,13 @@ pub fn check_keybind_available(keybind: &str) -> Result<()> {
     thread::spawn(move || -> Result<()> {
         const PROBE_ID: i32 = 0x53A9;
         if unsafe { RegisterHotKey(null_mut(), PROBE_ID, hotkey.modifiers | MOD_NOREPEAT, hotkey.key) } == 0 {
-            bail!("Skrót jest zajęty przez Windows lub inną aplikację. Print Screen może być przejęty przez Narzędzie Wycinanie. Wybierz np. Ctrl+Shift+F8; ustawień Windows nie zmieniamy.");
+            bail!("Keybind is in use by Windows or another app. Snipping Tool may capture Print Screen. Try Ctrl+Shift+F8; Windows settings are not changed.");
         }
         if unsafe { UnregisterHotKey(null_mut(), PROBE_ID) } == 0 {
             return Err(win_error("UnregisterHotKey (preflight)"));
         }
         Ok(())
-    }).join().map_err(|_| anyhow!("Nie udało się sprawdzić dostępności skrótu."))?
+    }).join().map_err(|_| anyhow!("Cannot check keybind availability."))?
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -600,11 +600,10 @@ impl Native {
         // Prepare every handle first. A rendering failure leaves the previous cache intact.
         let mut icons: Vec<_> = cells
             .into_iter()
-            .enumerate()
-            .map(|(index, state)| {
+            .map(|state| {
                 state
                     .map(|state| {
-                        let mut icon = render_cell(state, self.mode, index > 0);
+                        let mut icon = render_cell(state, self.mode);
                         tint_foreground(&mut icon, foreground);
                         OwnedIcon::new(&icon)
                     })
@@ -615,7 +614,7 @@ impl Native {
             bail!("Shared display returned an incorrect Windows tray cell count");
         }
         // Explorer places successive notification icons to the left of the
-        // existing one. Reverse rendered answers, not glyph prefix positions.
+        // existing one, so reverse only the active cells.
         reverse_active_cells(&mut icons);
         for (slot, icon) in self.slots.iter_mut().zip(icons) {
             slot.dirty = icon.is_some();
@@ -892,26 +891,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn windows_order_keeps_apostrophes_with_their_logical_answers() {
+    fn windows_order_reverses_only_active_answers() {
         use crate::answer::{Answer, Choices};
         for mode in [AnswerMode::Digits, AnswerMode::Dots] {
             let state = State::Answer(Answer::Multiple(Choices::new(&[1, 3, 6]).unwrap()));
             let mut icons: Vec<_> = cell_states(state, mode, 5)
                 .into_iter()
-                .enumerate()
-                .map(|(index, state)| state.map(|state| render_cell(state, mode, index > 0)))
+                .map(|cell| cell.map(|state| render_cell(state, mode)))
                 .collect();
             reverse_active_cells(&mut icons);
             let expected: Vec<_> = [6, 3, 1]
                 .into_iter()
-                .enumerate()
-                .map(|(index, n)| {
-                    Some(render_cell(
-                        State::Answer(Answer::Choice(n)),
-                        mode,
-                        index < 2,
-                    ))
-                })
+                .map(|n| Some(render_cell(State::Answer(Answer::Choice(n)), mode)))
                 .chain([None, None])
                 .collect();
             assert_eq!(icons, expected);

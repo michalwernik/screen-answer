@@ -45,7 +45,7 @@ fn configured_keybind(input: &str) -> Result<String> {
 pub(crate) fn configured_pause_keybind(input: &str, analyze: &str) -> Result<Option<String>> {
     let input = input.trim();
     if looks_like_secret(input) {
-        bail!("Klucz API wpisujesz dopiero na końcu, w ukrytym polu.");
+        bail!("Enter the API key only at the end, in the hidden field.");
     }
     let pause = match input.to_ascii_lowercase().as_str() {
         "" | "brak" | "off" | "none" => None,
@@ -62,11 +62,11 @@ fn looks_like_secret(input: &str) -> bool {
 fn secret_warning(out: &mut impl Write) -> Result<()> {
     writeln!(
         out,
-        "To wygląda na klucz, nie ustawienie. Klucz wpisujesz dopiero na końcu, w ukrytym polu."
+        "This looks like a key, not a setting. Enter the key only at the end, in the hidden field."
     )?;
     writeln!(
         out,
-        "Jeśli wkleiłeś prawdziwy klucz w jawnym polu, unieważnij go i wygeneruj nowy."
+        "If you pasted a real key into a visible field, revoke it and generate a new one."
     )?;
     Ok(())
 }
@@ -102,8 +102,8 @@ fn example_models(provider: Provider, base: &str) -> &'static [(&'static str, &'
             ("claude-haiku-5-5", "Claude Haiku 5.5"),
             ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
             ("claude-opus-5-5", "Claude Opus 5.5"),
-            ("claude-fable-5-2", "Claude Fable 5.2 (retencja 30 dni)"),
-            ("claude-sonnet-4-6", "Claude Sonnet 4.6 (starszy model)"),
+            ("claude-fable-5-2", "Claude Fable 5.2 (30-day retention)"),
+            ("claude-sonnet-4-6", "Claude Sonnet 4.6 (older model)"),
         ],
         Provider::Openai => &[
             ("gpt-5.4-mini", "GPT-5.4 mini"),
@@ -143,30 +143,28 @@ fn select_model(input: &str, examples: &[(&str, &str)]) -> Result<String> {
         return index
             .and_then(|i| examples.get(i))
             .map(|(id, _)| id.to_string())
-            .ok_or_else(|| {
-                anyhow::anyhow!("Wybierz numer z listy albo wpisz pełny identyfikator modelu.")
-            });
+            .ok_or_else(|| anyhow::anyhow!("Choose a list number or enter the full model ID."));
     }
     Ok(input.to_owned())
 }
 
 fn validate_model(model: &str, provider: Provider) -> Result<()> {
     if looks_like_secret(model) {
-        bail!("Model nie może być kluczem API. Podaj identyfikator modelu.");
+        bail!("The model cannot be an API key. Enter a model ID.");
     }
     if model.is_empty() {
-        bail!("Wpisz identyfikator modelu z panelu dostawcy (nie klucz API).");
+        bail!("Enter the model ID from your provider dashboard (not an API key).");
     }
     if model.chars().any(char::is_whitespace) || model.len() > 200 {
-        bail!("Podaj sam identyfikator modelu, bez spacji, np. nazwę z panelu dostawcy.");
+        bail!("Enter only the model ID, without spaces, e.g. from your provider dashboard.");
     }
     if model.starts_with("claud-") || model.starts_with("anthropic/claud-") {
         bail!(
-            "Literówka: nazwy Claude zaczynają się od claude-, nie claud-. Wybierz przykład z listy lub popraw nazwę."
+            "Typo: Claude model names start with claude-, not claud-. Choose an example or correct the name."
         );
     }
     if provider == Provider::Gemini && (model.contains('/') || model.contains(':')) {
-        bail!("Dla Gemini podaj sam identyfikator, bez models/ ani :generateContent.");
+        bail!("For Gemini, enter only the model ID, without models/ or :generateContent.");
     }
     Ok(())
 }
@@ -192,11 +190,11 @@ pub fn configure(
 ) -> Result<Settings> {
     writeln!(
         out,
-        "\nKonfiguracja krok po kroku — maksymalnie 9 opcji (A–I), jedna lub wiele poprawnych odpowiedzi."
+        "\nStep-by-step setup — up to 9 choices (A–I), with single or multiple correct answers."
     )?;
     writeln!(
         out,
-        "Enter akceptuje wartość w nawiasach. Klucz API podasz NA KOŃCU w ukrytym polu.\n"
+        "Enter accepts the bracketed value. Enter your API key AT THE END, in the hidden field.\n"
     )?;
 
     let default_provider = saved.map(|s| s.provider).unwrap_or(Provider::Anthropic);
@@ -207,11 +205,11 @@ pub fn configure(
         None => {
             writeln!(
                 out,
-                "1/7 — Z jakiej usługi AI korzystasz? (wybierz nazwę lub numer, NIE klucz)"
+                "1/7 — Which AI service do you use? (choose a name or number, NOT a key)"
             )?;
             writeln!(
                 out,
-                "  1. Anthropic / Claude\n  2. OpenAI\n  3. OpenRouter\n  4. Google Gemini\n  5. Inny serwer zgodny z OpenAI"
+                "  1. Anthropic / Claude\n  2. OpenAI\n  3. OpenRouter\n  4. Google Gemini\n  5. Other OpenAI-compatible server"
             )?;
             let default_number = if default_custom {
                 "5"
@@ -219,13 +217,13 @@ pub fn configure(
                 provider_number(default_provider)
             };
             let default_name = if default_custom {
-                "własny serwer zgodny z OpenAI"
+                "custom OpenAI-compatible server"
             } else {
                 provider_name(default_provider)
             };
             loop {
                 out.flush()?;
-                let input = ask(&format!("Dostawca [{default_number} — {default_name}]: "))?;
+                let input = ask(&format!("Provider [{default_number} — {default_name}]: "))?;
                 let input = input.trim();
                 if input.is_empty() {
                     break (default_provider, default_custom, true);
@@ -239,7 +237,7 @@ pub fn configure(
                 }
                 writeln!(
                     out,
-                    "Wybierz 1–5 albo nazwę: anthropic, openai, openrouter, gemini."
+                    "Choose 1–5 or a name: anthropic, openai, openrouter, gemini."
                 )?;
             }
         }
@@ -256,11 +254,11 @@ pub fn configure(
                 .map(|s| s.base_url.as_str());
             writeln!(
                 out,
-                "Adres bazowy własnego API, np. https://host/v1 (bez /chat/completions)."
+                "Custom API base URL, e.g. https://host/v1 (without /chat/completions)."
             )?;
             loop {
                 out.flush()?;
-                let input = ask_value(ask, "Adres API", default)?;
+                let input = ask_value(ask, "API URL", default)?;
                 if looks_like_secret(&input) {
                     secret_warning(out)?;
                     continue;
@@ -290,24 +288,24 @@ pub fn configure(
             model.clone()
         }
         None => {
-            writeln!(out, "\n2/7 — Jakiego modelu chcesz używać?")?;
+            writeln!(out, "\n2/7 — Which model do you want to use?")?;
             let examples = example_models(provider, &base_url);
             if examples.is_empty() {
                 writeln!(
                     out,
-                    "Dla własnego serwera wpisz identyfikator modelu z jego katalogu; musi obsługiwać obrazy."
+                    "For a custom server, enter an image-capable model ID from its catalog."
                 )?;
             } else {
                 writeln!(
                     out,
-                    "Przykładowe modele — wybierz numer albo wpisz własny pełny identyfikator:"
+                    "Example models — choose a number or enter a full model ID:"
                 )?;
                 for (index, (id, label)) in examples.iter().enumerate() {
                     writeln!(out, "  {}. {label} — {id}", index + 1)?;
                 }
                 writeln!(
                     out,
-                    "To przykłady, nie sprawdzenie dostępu dla Twojego klucza. Nie wklejaj tutaj klucza API."
+                    "These are examples, not an access check for your key. Do not paste an API key here."
                 )?;
             }
             let default = matching_server.map(|s| s.model.as_str()).filter(|model| {
@@ -316,7 +314,7 @@ pub fn configure(
             if matching_server.is_some() && default.is_none() {
                 writeln!(
                     out,
-                    "Poprzednia nazwa modelu jest nieprawidłowa — wybierz ją ponownie (dla Claude: prefiks claude-)."
+                    "The previous model name is invalid — choose again (Claude uses the claude- prefix)."
                 )?;
             }
             loop {
@@ -340,15 +338,15 @@ pub fn configure(
     let keybind = match &cli.keybind {
         Some(keybind) => configured_keybind(keybind)?,
         None => {
-            writeln!(out, "\n3/7 — Jakim skrótem uruchamiać analizę?")?;
+            writeln!(out, "\n3/7 — Which shortcut should trigger analysis?")?;
             writeln!(
                 out,
-                "Print = Print Screen. Możesz wpisać np. Ctrl+Shift+F8."
+                "Print = Print Screen. You can enter e.g. Ctrl+Shift+F8."
             )?;
             let default = saved.map(|s| s.keybind.as_str()).unwrap_or("Print");
             loop {
                 out.flush()?;
-                let input = ask_value(ask, "Skrót", Some(default))?;
+                let input = ask_value(ask, "Shortcut", Some(default))?;
                 if looks_like_secret(&input) {
                     secret_warning(out)?;
                     continue;
@@ -356,10 +354,7 @@ pub fn configure(
                 match configured_keybind(&input) {
                     Ok(keybind) => break keybind,
                     // Don't echo invalid input: it might accidentally contain a credential.
-                    Err(_) => writeln!(
-                        out,
-                        "Nieprawidłowy skrót. Wpisz Print albo np. Ctrl+Shift+F8."
-                    ),
+                    Err(_) => writeln!(out, "Invalid shortcut. Enter Print or e.g. Ctrl+Shift+F8."),
                 }?;
             }
         }
@@ -367,26 +362,26 @@ pub fn configure(
     let pause_keybind = match &cli.pause_keybind {
         Some(pause) => configured_pause_keybind(pause, &keybind)?,
         None => {
-            writeln!(out, "\n4/7 — Opcjonalny skrót pauzy i wznowienia")?;
+            writeln!(out, "\n4/7 — Optional pause/resume shortcut")?;
             writeln!(
                 out,
-                "Np. Ctrl+Shift+F9; brak = bez dodatkowego skrótu. Enter zachowuje wybór."
+                "E.g. Ctrl+Shift+F9; none = no extra shortcut. Enter keeps the current choice."
             )?;
             writeln!(
                 out,
-                "Pauza przerywa analizę i czyści wynik do myślnika (-), bez innego oznaczenia. Ten sam skrót wznawia; potem naciśnij skrót analizy."
+                "Pause cancels analysis and clears the result to a dash (-), with no other indicator. The same shortcut resumes; then press the analysis shortcut."
             )?;
             let saved_pause = saved.and_then(|s| s.pause_keybind.as_deref());
             let default = saved_pause.filter(|key| configured_pause_keybind(key, &keybind).is_ok());
             if saved_pause.is_some() && default.is_none() {
                 writeln!(
                     out,
-                    "Poprzedni skrót pauzy jest nieprawidłowy lub pokrywa się z analizą — wybierz ponownie."
+                    "The previous pause shortcut is invalid or conflicts with analysis — choose again."
                 )?;
             }
             loop {
                 out.flush()?;
-                let input = ask_value(ask, "Skrót pauzy", Some(default.unwrap_or("brak")))?;
+                let input = ask_value(ask, "Pause shortcut", Some(default.unwrap_or("none")))?;
                 if looks_like_secret(&input) {
                     secret_warning(out)?;
                     continue;
@@ -395,7 +390,7 @@ pub fn configure(
                     Ok(pause) => break pause,
                     Err(_) => writeln!(
                         out,
-                        "Nieprawidłowy lub powtórzony skrót pauzy. Wpisz inny niż skrót analizy, np. Ctrl+Shift+F9, albo brak."
+                        "Invalid or duplicate pause shortcut. Use a different shortcut from analysis, e.g. Ctrl+Shift+F9, or none."
                     ),
                 }?;
             }
@@ -404,14 +399,14 @@ pub fn configure(
     let selection = match cli.selection {
         Some(selection) => selection,
         None => {
-            writeln!(out, "\n5/7 — Jedna czy wiele poprawnych odpowiedzi?")?;
+            writeln!(out, "\n5/7 — Single or multiple correct answers?")?;
             writeln!(
                 out,
-                "  1. Jedna odpowiedź (single)\n  2. Wiele odpowiedzi (multiple)"
+                "  1. Single answer (single)\n  2. Multiple answers (multiple)"
             )?;
             writeln!(
                 out,
-                "Dla A i B wynik to 1'2. Grupy kropek rozdzielamy tym samym apostrofem."
+                "A and B are displayed as 12, or as separate dice patterns without apostrophes."
             )?;
             let default = saved.map(|s| s.selection).unwrap_or_default();
             loop {
@@ -421,10 +416,7 @@ pub fn configure(
                 } else {
                     2
                 };
-                let input = ask(&format!(
-                    "Odpowiedzi [{number} — {}]: ",
-                    default.description()
-                ))?;
+                let input = ask(&format!("Answers [{number} — {}]: ", default.description()))?;
                 let input = input.trim();
                 if input.is_empty() {
                     break default;
@@ -436,7 +428,7 @@ pub fn configure(
                 match input.to_lowercase().as_str() {
                     "1" | "single" | "jedna" => break SelectionMode::Single,
                     "2" | "multiple" | "multi" | "wiele" => break SelectionMode::Multiple,
-                    _ => writeln!(out, "Wybierz 1 (jedna) albo 2 (wiele).")?,
+                    _ => writeln!(out, "Choose 1 (single) or 2 (multiple).")?,
                 }
             }
         }
@@ -444,17 +436,17 @@ pub fn configure(
     let mode = match cli.mode {
         Some(mode) => mode,
         None => {
-            writeln!(out, "\n6/7 — Jak wyświetlać odpowiedź?")?;
-            writeln!(out, "  1. Cyfry 1–9 (A–I)\n  2. Kropki 1–6 (A–F)")?;
+            writeln!(out, "\n6/7 — How should answers be displayed?")?;
+            writeln!(out, "  1. Digits 1–9 (A–I)\n  2. Dice patterns 1–6 (A–F)")?;
             writeln!(
                 out,
-                "Bez tła, obwódki i dymka. Kropki: 5 = jedna nad kwadratem czterech, 6 = trzy rzędy po dwie."
+                "No background, border, or tooltip. Dice patterns: 5 = one above a square of four, 6 = three rows of two."
             )?;
             let default = saved.map(|s| s.mode).unwrap_or_default();
             loop {
                 out.flush()?;
                 let number = if default == AnswerMode::Digits { 1 } else { 2 };
-                let input = ask(&format!("Tryb [{number} — {}]: ", default.description()))?;
+                let input = ask(&format!("Mode [{number} — {}]: ", default.description()))?;
                 let input = input.trim();
                 if input.is_empty() {
                     break default;
@@ -466,7 +458,7 @@ pub fn configure(
                 match input.to_lowercase().as_str() {
                     "1" | "digits" | "cyfry" | "1-9" => break AnswerMode::Digits,
                     "2" | "dots" | "kropki" | "1-6" => break AnswerMode::Dots,
-                    _ => writeln!(out, "Wybierz 1 (cyfry 1–9) albo 2 (kropki 1–6).")?,
+                    _ => writeln!(out, "Choose 1 (digits 1–9) or 2 (dice patterns 1–6).")?,
                 }
             }
         }
@@ -532,11 +524,11 @@ mod tests {
         );
         assert_eq!(settings.selection, SelectionMode::Multiple);
         assert_eq!(settings.mode, AnswerMode::Dots);
-        assert!(prompts[3].starts_with("Skrót pauzy ["));
-        assert!(prompts[4].starts_with("Odpowiedzi ["));
-        assert!(prompts[5].starts_with("Tryb ["));
-        assert!(text.contains("1'2"));
-        assert!(text.contains("5 = jedna nad kwadratem czterech"));
+        assert!(prompts[3].starts_with("Pause shortcut ["));
+        assert!(prompts[4].starts_with("Answers ["));
+        assert!(prompts[5].starts_with("Mode ["));
+        assert!(text.contains("displayed as 12, or as separate dice patterns without apostrophes"));
+        assert!(text.contains("5 = one above a square of four"));
         let (again, prompts, _) = run(
             &["screen-answer"],
             Some(&settings),
@@ -544,7 +536,7 @@ mod tests {
         );
         assert_eq!(again.selection, SelectionMode::Multiple);
         assert_eq!(again.mode, AnswerMode::Dots);
-        assert!(prompts.last().unwrap().contains("2 — kropki 1–6"));
+        assert!(prompts.last().unwrap().contains("2 — dots 1–6"));
         let (changed, _, _) = run(
             &["screen-answer"],
             Some(&settings),
@@ -577,14 +569,14 @@ mod tests {
             &["", "vision-model", "", "Ctrl+Shift+F9", "", ""],
         );
         assert_eq!(settings.pause_keybind.as_deref(), Some("Ctrl+Shift+F9"));
-        assert!(text.contains("myślnika (-)"));
+        assert!(text.contains("dash (-)"));
         let (again, prompts, _) = run(
             &["screen-answer"],
             Some(&settings),
             &["", "", "", "", "", ""],
         );
         assert_eq!(again.pause_keybind, settings.pause_keybind);
-        assert_eq!(prompts[3], "Skrót pauzy [Ctrl+Shift+F9]: ");
+        assert_eq!(prompts[3], "Pause shortcut [Ctrl+Shift+F9]: ");
         let (cleared, _, _) = run(
             &["screen-answer"],
             Some(&settings),
@@ -597,8 +589,8 @@ mod tests {
             &["", "", "Ctrl+Shift+F9", "", "", ""],
         );
         assert_eq!(changed.pause_keybind, None);
-        assert_eq!(prompts[3], "Skrót pauzy [brak]: ");
-        assert!(text.contains("pokrywa się z analizą"));
+        assert_eq!(prompts[3], "Pause shortcut [none]: ");
+        assert!(text.contains("conflicts with analysis"));
     }
 
     #[test]
@@ -620,7 +612,7 @@ mod tests {
         );
         assert_eq!(settings.keybind, "Ctrl+Shift+F8");
         assert_eq!(settings.pause_keybind.as_deref(), Some("Ctrl+Shift+F9"));
-        assert!(text.contains("powtórzony skrót pauzy"));
+        assert!(text.contains("duplicate pause shortcut"));
         assert!(!text.contains("sk-dummy-not-real"));
         assert!(!text.contains("Ctrl++F9"));
         assert!(configured_pause_keybind("Ctrl+F8", "Control+F8").is_err());
@@ -676,8 +668,8 @@ mod tests {
         );
         assert_eq!(settings.model, "claude-opus-5-5");
         assert_eq!(prompts[1], "Model: ");
-        assert!(text.contains("Literówka"));
-        assert!(text.contains("Poprzednia nazwa modelu jest nieprawidłowa"));
+        assert!(text.contains("Typo"));
+        assert!(text.contains("The previous model name is invalid"));
     }
 
     #[test]
@@ -748,7 +740,7 @@ mod tests {
             assert_eq!(settings.selection, SelectionMode::Single);
             assert_eq!(prompts.len(), 6);
             assert_eq!(prompts[1], model_prompt);
-            assert!(text.contains("9 opcji (A–I)"));
+            assert!(text.contains("9 choices (A–I)"));
         }
     }
 
@@ -807,7 +799,7 @@ mod tests {
         assert_eq!(settings.model, "vision-model");
         assert_eq!(prompts.len(), 11);
         assert!(!text.contains("sk-dummy-not-real"));
-        assert!(text.contains("unieważnij"));
+        assert!(text.contains("revoke"));
     }
 
     #[test]

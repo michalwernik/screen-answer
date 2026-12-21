@@ -31,64 +31,61 @@ use zeroize::Zeroizing;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Jedna lub wiele odpowiedzi: cyfry 1–9 albo kropki 1–6 na pasku. Linux/Niri i Windows."
+    about = "Single or multiple answers: digits 1–9 or dice patterns 1–6 in the tray. Linux/Niri and Windows."
 )]
 struct Cli {
     #[arg(
         long,
         global = true,
-        help = "Katalog stanu (Linux: .runtime projektu lub XDG_STATE_HOME/screen-answer; Windows: LocalAppData/ScreenAnswer)"
+        help = "State directory (Linux: project .runtime or XDG_STATE_HOME/screen-answer; Windows: LocalAppData/ScreenAnswer)"
     )]
     runtime_dir: Option<PathBuf>,
     #[arg(long, value_enum)]
     provider: Option<Provider>,
-    #[arg(long, help = "Identyfikator modelu obsługującego obrazy")]
+    #[arg(long, help = "Image-capable model ID")]
     model: Option<String>,
     #[arg(
         long,
-        help = "Bazowy URL API, np. https://host/v1 (bez /chat/completions)"
+        help = "API base URL, e.g. https://host/v1 (without /chat/completions)"
     )]
     base_url: Option<String>,
-    #[arg(long, help = "Skrót: domyślnie Print; np. Ctrl+Shift+F8")]
+    #[arg(long, help = "Shortcut: Print by default; e.g. Ctrl+Shift+F8")]
     keybind: Option<String>,
     #[arg(
         long,
-        help = "Opcjonalny skrót pauzy/wznowienia, np. Ctrl+Shift+F9; off = brak"
+        help = "Optional pause/resume shortcut, e.g. Ctrl+Shift+F9; off = none"
     )]
     pause_keybind: Option<String>,
     #[arg(
         long,
         value_enum,
-        help = "digits = cyfry 1–9, dots = kropki 1–6 (normalnie wybierane w kreatorze)"
+        help = "digits = digits 1–9, dots = dice patterns 1–6 (normally chosen in setup)"
     )]
     mode: Option<AnswerMode>,
     #[arg(
         long,
         value_enum,
-        help = "Jedna lub wiele poprawnych odpowiedzi (normalnie wybierane w kreatorze)"
+        help = "Single or multiple correct answers (normally chosen in setup)"
     )]
     selection: Option<SelectionMode>,
-    #[arg(long, value_parser=clap::value_parser!(u64).range(5..=300), help = "Limit API w sekundach; domyślnie zapisany lub 60")]
+    #[arg(long, value_parser=clap::value_parser!(u64).range(5..=300), help = "API timeout in seconds; saved value or 60 by default")]
     timeout: Option<u64>,
-    #[arg(
-        long,
-        help = "Ponownie przejdź cały kreator i zastąp zapisaną konfigurację"
-    )]
+    #[arg(long, help = "Rerun full setup and replace saved configuration")]
     change: bool,
     #[arg(
         long,
-        help = "Klucz tylko na tę sesję; nie zmieniaj istniejącej konfiguracji z zapisanym kluczem"
+        help = "Use a session-only key; leave existing saved configuration and key unchanged"
     )]
     session_only: bool,
-    #[arg(long, help = "Wyświetl licencję MIT i zakończ")]
+    #[arg(long, help = "Print the MIT license and exit")]
     license: bool,
     #[cfg(target_os = "linux")]
     #[arg(
         long,
-        help = "Bazowa konfiguracja Niri; domyślnie wykrywana z procesu compositora"
+        help = "Base Niri configuration; detected from the compositor process by default"
     )]
     niri_config: Option<PathBuf>,
-    #[arg(long, help = "Nie odłączaj od terminala; Ctrl+C kończy program")]
+    #[arg(long, help = "Stay attached to the terminal; Ctrl+C exits")]
     foreground: bool,
     #[command(subcommand)]
     command: Option<Action>,
@@ -96,26 +93,26 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
-    /// Wyślij pojedyncze żądanie analizy do działającego programu.
+    /// Send one analysis request to the running app.
     Trigger,
-    /// Wstrzymaj/wznów analizę i wyczyść wynik do myślnika.
+    /// Pause/resume analysis and clear the result to a dash.
     TogglePause,
-    /// Zatrzymaj program, usuń zapisany klucz; pozostaw niesekretne ustawienia.
+    /// Stop the app and delete saved keys; keep non-secret settings.
     ForgetKey,
-    /// Zakończ program i zwolnij skróty.
+    /// Stop the app and release shortcuts.
     Stop,
-    /// Pokaż tylko stan procesu, nigdy odpowiedź modelu.
+    /// Show process status only, never the model answer.
     Status,
     #[cfg(target_os = "linux")]
-    /// Przywróć konfigurację Niri po awaryjnym zamknięciu.
+    /// Restore Niri configuration after a crash.
     RestoreKeybind,
-    /// Sprawdź platformę i konfigurację; bez zrzutu i API.
+    /// Check platform and configuration; no capture or API calls.
     Doctor,
-    /// Test wskaźnika przez 15 sekund; bez zrzutu, API i zmiany skrótu.
+    /// Test the indicator for 15 seconds; no capture, API calls, or shortcut changes.
     Demo {
         #[arg(
             default_value = "9",
-            help = "Odpowiedź testowa, np. 3 lub 1'2 przy --selection multiple"
+            help = "Test answer, e.g. 3 or 1'2 with --selection multiple"
         )]
         answers: String,
     },
@@ -155,7 +152,7 @@ struct Startup {
 fn lock(runtime: &Path) -> Result<File> {
     let lock = platform::open_private_file(&runtime.join("daemon.lock"), false, true)?;
     lock.try_lock()
-        .context("Program już działa. Najpierw użyj stop.")?;
+        .context("The app is already running. Use stop first.")?;
     Ok(lock)
 }
 
@@ -164,7 +161,7 @@ fn prompt(label: &str) -> Result<String> {
     io::stdout().flush()?;
     let mut value = String::new();
     if io::stdin().read_line(&mut value)? == 0 {
-        bail!("Brak wejścia. Uruchom interaktywnie lub podaj ustawienia flagami.");
+        bail!("No input. Run interactively or supply settings with flags.");
     }
     Ok(value.trim().to_owned())
 }
@@ -173,7 +170,7 @@ fn prompt(label: &str) -> Result<String> {
 async fn main() {
     platform::initialize();
     if let Err(err) = entry().await {
-        eprintln!("Błąd: {err:#}");
+        eprintln!("Error: {err:#}");
         std::process::exit(1);
     }
 }
@@ -185,7 +182,7 @@ async fn entry() -> Result<()> {
         return Ok(());
     }
     if cli.change && cli.command.is_some() {
-        bail!("Użyj --change bez dodatkowego polecenia.");
+        bail!("Use --change without a subcommand.");
     }
     let runtime = platform::prepare_runtime(
         &cli.runtime_dir
@@ -204,12 +201,12 @@ async fn entry() -> Result<()> {
         }
         Some(Action::Stop) => {
             launch::stop(&runtime).await?;
-            println!("Program zatrzymany; skróty zwolnione.");
+            println!("App stopped; shortcuts released.");
         }
         Some(Action::Status) => match client(&runtime, "status").await {
-            Ok(_) => println!("Program działa."),
+            Ok(_) => println!("The app is running."),
             Err(_) => {
-                println!("Program nie działa lub nie odpowiada.");
+                println!("The app is not running or not responding.");
                 std::process::exit(1);
             }
         },
@@ -217,7 +214,7 @@ async fn entry() -> Result<()> {
         Some(Action::RestoreKeybind) => {
             let _lock = lock(&runtime)?;
             platform::recover(&runtime)?;
-            println!("Konfiguracja Niri przywrócona (jeśli istniał zapis przywracania).");
+            println!("Niri configuration restored (if recovery data existed).");
         }
         Some(Action::Doctor) => platform::doctor(&cli, &runtime)?,
         Some(Action::Demo { answers }) => {
@@ -228,14 +225,11 @@ async fn entry() -> Result<()> {
                 SelectionMode::Multiple => answer::parse_multiple_answer(&answers)?,
             };
             if answer.values().iter().any(|n| *n > mode.max_choices()) {
-                bail!(
-                    "Ten tryb obsługuje maksymalnie {} opcji.",
-                    mode.max_choices()
-                );
+                bail!("This mode supports up to {} choices.", mode.max_choices());
             }
             let mut ui = platform::Ui::demo(mode, selection).await?;
             ui.update(State::Answer(answer)).await?;
-            println!("Test wskaźnika paska przez 15 sekund — bez zrzutu i bez API.");
+            println!("Testing the tray indicator for 15 seconds — no capture or API calls.");
             tokio::select! {_=tokio::time::sleep(Duration::from_secs(15))=>{},_=tokio::signal::ctrl_c()=>{}}
             ui.shutdown().await?;
         }
@@ -247,10 +241,10 @@ async fn entry() -> Result<()> {
             let mut line = String::new();
             let count = reader.read_line(&mut line).await?;
             if count > 64 * 1024 || !line.ends_with('\n') {
-                bail!("Nieprawidłowe lub zbyt duże dane startowe.");
+                bail!("Invalid or oversized startup data.");
             }
             let startup: Startup = serde_json::from_str(&line)
-                .map_err(|_| anyhow::anyhow!("Nieprawidłowe dane startowe."))?;
+                .map_err(|_| anyhow::anyhow!("Invalid startup data."))?;
             run(runtime, startup, key, true, None).await?;
         }
         None => launch::start(cli, runtime).await?,
@@ -271,13 +265,13 @@ async fn client(runtime: &Path, request: &str) -> Result<()> {
         match std::str::from_utf8(&response).unwrap_or("").trim() {
             "OK" | "BUSY" => Ok(()),
             "RESTORE_FAILED" => {
-                bail!("Nie udało się poprawnie zamknąć programu lub przywrócić skrótu.")
+                bail!("Failed to shut down the app or restore the shortcut.")
             }
-            _ => bail!("Nieprawidłowa odpowiedź procesu."),
+            _ => bail!("Invalid process response."),
         }
     })
     .await
-    .context("Proces nie odpowiedział na polecenie.")?
+    .context("The process did not respond to the command.")?
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,7 +316,7 @@ async fn finish_job(job: &mut Option<Job>) -> Result<answer::Answer> {
     match job {
         Some(job) => job
             .await
-            .map_err(|_| anyhow::anyhow!("Przerwany proces analizy."))?,
+            .map_err(|_| anyhow::anyhow!("Analysis task interrupted."))?,
         None => std::future::pending().await,
     }
 }
@@ -351,7 +345,7 @@ async fn apply_control(
             api.solve(&image).await
         })
         .await
-        .unwrap_or_else(|_| Err(anyhow::anyhow!("Upłynął limit czasu analizy.")))
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("Analysis timed out.")))
     }));
     Ok(true)
 }
@@ -386,7 +380,7 @@ async fn run(
     credentials::validate_key(&key)?;
     setup::validate_saved(&startup.settings)?;
     if !(5..=300).contains(&startup.timeout) {
-        bail!("Nieprawidłowy limit czasu analizy.");
+        bail!("Invalid analysis timeout.");
     }
     let _lock = lock(&runtime)?;
     platform::recover(&runtime)?;
@@ -395,7 +389,7 @@ async fn run(
     let (controls_tx, mut controls_rx) = tokio::sync::mpsc::unbounded_channel();
     let mut ui = platform::Ui::spawn(&runtime, &startup.settings, startup.platform, controls_tx)
         .await
-        .context("Nie można uruchomić wskaźnika lub zarejestrować skrótu.")?;
+        .context("Cannot start the indicator or register the shortcut.")?;
     let mut analysis = Analysis::default();
     let mut stop_client = None;
     let mut pending_credential = None;
@@ -421,7 +415,7 @@ async fn run(
         if let Some(previous) = &mut retired
             && previous.credential_id != credential_id { previous.retire_active(); }
         let retired_credentials = retired.map(|s| s.retired_credentials).unwrap_or_default();
-        if retired_credentials.len() + usize::from(credential_id.is_some()) > 32 { bail!("Zbyt wiele starych kluczy. Najpierw użyj forget-key."); }
+        if retired_credentials.len() + usize::from(credential_id.is_some()) > 32 { bail!("Too many old keys. Use forget-key first."); }
         let saved = config::Saved { settings: startup.settings.clone(), timeout: startup.timeout, credential_id, retired_credentials };
         let mut transaction = if startup.preserve_saved { None } else { Some(config::Transaction::install(&runtime, &saved)?) };
         // Discard presses received while the keyring/setup was still pending.
@@ -432,7 +426,7 @@ async fn run(
             output.flush()?;
         } else {
             let mut output = io::stdout();
-            writeln!(output, "Działa. Ctrl+C kończy program; odpowiedź jest wyłącznie na pasku.")?;
+            writeln!(output, "Running. Ctrl+C exits; answers appear only in the tray.")?;
             output.flush()?;
         }
         if let Some(transaction) = &mut transaction { transaction.commit(); }
@@ -455,7 +449,7 @@ async fn run(
                     let state = match result {
                         Ok(answer) => State::Answer(answer),
                         Err(err) => {
-                            eprintln!("Analiza nie powiodła się: {err:#}");
+                            eprintln!("Analysis failed: {err:#}");
                             State::Error
                         }
                     };
@@ -501,9 +495,7 @@ async fn run(
             .await
             .is_err()
     {
-        eprintln!(
-            "Nie udało się usunąć tymczasowego wpisu z magazynu poświadczeń po nieudanym starcie."
-        );
+        eprintln!("Failed to delete the temporary credential store entry after startup failed.");
     }
     let restored = ui.shutdown().await;
     if let Some(cleanup) = retired_cleanup {
@@ -576,7 +568,7 @@ mod tests {
             .unwrap()
             .unwrap_err()
             .to_string();
-        assert!(error.contains("Przerwany"));
+        assert!(error.contains("interrupted"));
         assert!(!error.contains("synthetic worker failure"));
     }
 }

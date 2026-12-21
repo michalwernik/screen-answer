@@ -16,7 +16,7 @@ use windows_sys::Win32::{
 };
 
 const FIXTURE_ENV: &str = "SCREEN_ANSWER_NATIVE_PASTE_FIXTURE";
-const LABEL: &str = "Klucz API (ukryty): ";
+const LABEL: &str = "API key (hidden): ";
 const DUMMY: &str = "test-native-paste";
 static CLIPBOARD_READS: AtomicUsize = AtomicUsize::new(0);
 

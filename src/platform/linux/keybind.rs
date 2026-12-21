@@ -8,7 +8,7 @@ use std::{
 
 fn quoted(path: &Path) -> Result<String> {
     Ok(serde_json::to_string(
-        path.to_str().context("Ścieżka musi być UTF-8.")?,
+        path.to_str().context("Path must be UTF-8.")?,
     )?)
 }
 
@@ -43,15 +43,15 @@ pub fn overlay(
 /// An explicitly IPC-loaded config cannot be queried; --niri-config handles that case.
 pub fn discover_config() -> Result<PathBuf> {
     let socket =
-        std::env::var("NIRI_SOCKET").context("Brak NIRI_SOCKET — uruchom w sesji Niri.")?;
+        std::env::var("NIRI_SOCKET").context("NIRI_SOCKET is missing — run in a Niri session.")?;
     let name = Path::new(&socket)
         .file_name()
         .and_then(|s| s.to_str())
-        .context("Nieprawidłowy NIRI_SOCKET.")?;
+        .context("Invalid NIRI_SOCKET.")?;
     let pid: u32 = name
         .strip_suffix(".sock")
         .and_then(|s| s.rsplit('.').next())
-        .context("Nie można ustalić PID Niri.")?
+        .context("Cannot determine the Niri PID.")?
         .parse()?;
     let cmdline = fs::read(format!("/proc/{pid}/cmdline"))?;
     let args: Vec<_> = cmdline
@@ -86,9 +86,9 @@ pub fn discover_config() -> Result<PathBuf> {
 fn absolute_config(path: &str) -> Result<PathBuf> {
     let path = PathBuf::from(path);
     if !path.is_absolute() {
-        bail!("Wykryto względną ścieżkę konfiguracji. Podaj --niri-config ze ścieżką absolutną.");
+        bail!("Relative configuration path detected. Use --niri-config with an absolute path.");
     }
-    fs::canonicalize(path).context("Nie można odczytać konfiguracji Niri.")
+    fs::canonicalize(path).context("Cannot read the Niri configuration.")
 }
 
 pub fn validate(path: &Path) -> Result<()> {
@@ -96,10 +96,10 @@ pub fn validate(path: &Path) -> Result<()> {
         .args(["validate", "--config"])
         .arg(path)
         .output()
-        .context("Nie można uruchomić walidacji Niri.")?;
+        .context("Cannot run Niri validation.")?;
     if !result.status.success() {
         bail!(
-            "Niepoprawna konfiguracja/skróty Niri: {}",
+            "Invalid Niri configuration/keybinds: {}",
             String::from_utf8_lossy(&result.stderr)
         );
     }
@@ -111,9 +111,9 @@ fn load(path: &Path) -> Result<()> {
         .args(["msg", "action", "load-config-file", "--path"])
         .arg(path)
         .output()
-        .context("Nie można przeładować konfiguracji Niri.")?;
+        .context("Cannot reload the Niri configuration.")?;
     if !result.status.success() {
-        bail!("Niri odrzucił przeładowanie konfiguracji.");
+        bail!("Niri rejected the configuration reload.");
     }
     Ok(())
 }
@@ -159,7 +159,7 @@ impl Drop for Binding {
         if self.active
             && let Err(err) = self.restore()
         {
-            eprintln!("Nie udało się przywrócić skrótu: {err}. Użyj polecenia restore-keybind.");
+            eprintln!("Cannot restore the keybind: {err}. Use the restore-keybind command.");
         }
     }
 }

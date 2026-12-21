@@ -52,7 +52,7 @@ pub fn prepare_runtime(path: &Path) -> Result<PathBuf> {
             || !meta.is_dir()
             || meta.uid() != unsafe { libc::geteuid() }
         {
-            bail!("Katalog stanu musi być zwykłym katalogiem należącym do użytkownika.");
+            bail!("State directory must be a regular directory owned by the user.");
         }
         fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
     } else {
@@ -61,14 +61,14 @@ pub fn prepare_runtime(path: &Path) -> Result<PathBuf> {
                 .recursive(true)
                 .mode(0o700)
                 .create(parent)
-                .context("Nie można utworzyć katalogów stanu.")?;
+                .context("Cannot create state directories.")?;
         }
         fs::DirBuilder::new()
             .mode(0o700)
             .create(path)
-            .context("Nie można utworzyć katalogu stanu.")?;
+            .context("Cannot create the state directory.")?;
     }
-    fs::canonicalize(path).context("Nie można odczytać katalogu stanu.")
+    fs::canonicalize(path).context("Cannot read the state directory.")
 }
 
 pub fn open_private_file(path: &Path, truncate: bool, read: bool) -> Result<File> {

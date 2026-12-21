@@ -21,7 +21,7 @@ use zeroize::Zeroizing;
 fn launcher_lock(runtime: &Path) -> Result<File> {
     let file = platform::open_private_file(&runtime.join("launcher.lock"), false, true)?;
     file.try_lock()
-        .context("Uruchamianie lub zmiana konfiguracji już trwa.")?;
+        .context("Startup or reconfiguration is already in progress.")?;
     Ok(file)
 }
 
@@ -55,14 +55,16 @@ pub(crate) async fn start(cli: Cli, runtime: PathBuf) -> Result<()> {
     let _launch = launcher_lock(&runtime)?;
     let running = is_running(&runtime).await?;
     if running && !cli.change && !overrides(&cli) && !cli.session_only && cli.timeout.is_none() {
-        println!("Program już działa w tle. Zmiana konfiguracji: --change; zakończenie: stop.");
+        println!(
+            "The app is already running in the background. Reconfigure: --change; stop: stop."
+        );
         return Ok(());
     }
     let saved = match config::load(&runtime) {
         Ok(saved) => saved,
         Err(_) if cli.change => {
             eprintln!(
-                "Poprzednia konfiguracja jest nieprawidłowa. Zostanie zastąpiona dopiero po udanym starcie."
+                "The previous configuration is invalid. It will be replaced only after a successful start."
             );
             None
         }
@@ -83,12 +85,12 @@ pub(crate) async fn start(cli: Cli, runtime: PathBuf) -> Result<()> {
     } else {
         saved
             .as_ref()
-            .context("Brak konfiguracji.")?
+            .context("No configuration.")?
             .settings
             .clone()
     };
     setup::validate_saved(&settings)
-        .map_err(|_| anyhow::anyhow!("Nieprawidłowe zapisane ustawienia. Użyj --change."))?;
+        .map_err(|_| anyhow::anyhow!("Invalid saved settings. Use --change."))?;
     let owned = if running {
         let mut current = saved
             .as_ref()
@@ -122,45 +124,45 @@ pub(crate) async fn start(cli: Cli, runtime: PathBuf) -> Result<()> {
     let key = if let Some(id) = &reuse {
         credentials::load(&runtime, &settings, id)
             .await?
-            .context("Zapisany klucz nie istnieje. Uruchom --change, aby podać go ponownie.")?
+            .context("The saved key is missing. Run --change to enter it again.")?
     } else {
         println!(
-            "Dostawca: {:?}; model: {}; adres: {}",
+            "Provider: {:?}; model: {}; URL: {}",
             settings.provider, settings.model, settings.base_url
         );
         println!(
-            "Po skrócie {} cały aktywny monitor trafi do tego API.",
+            "Pressing {} sends the entire active monitor to this API.",
             settings.keybind
         );
         if cli.session_only {
             println!(
-                "Klucz tylko na tę sesję. Istniejący zapisany klucz i jego konfiguracja nie będą zmieniane."
+                "Session-only key. The existing saved key and its configuration will not change."
             );
         } else {
             println!(
-                "Klucz zostanie zapisany w systemowym magazynie poświadczeń, nie w pliku ustawień."
+                "The key will be saved in the system credential store, not the settings file."
             );
         }
         if settings.provider == api::Provider::Anthropic {
             println!(
-                "Limit wyjścia Claude: {} tokenów łącznie na myślenie i odpowiedź. Tokeny myślenia również są płatne.",
+                "Claude output limit: {} tokens total for thinking and the answer. Thinking tokens are also billed.",
                 api::ANTHROPIC_MAX_TOKENS
             );
         }
         println!(
-            "Tryb odpowiedzi: {}. Liczba poprawnych odpowiedzi: {}.",
+            "Display mode: {}. Correct answers: {}.",
             settings.mode.description(),
             settings.selection.description()
         );
         if let Some(pause) = &settings.pause_keybind {
-            println!("Pauza/wznowienie: {pause}. Pauza czyści wynik do myślnika (-).");
+            println!("Pause/resume: {pause}. Pause clears the result to a dash (-).");
         }
-        println!("\n7/7 — Teraz wklej klucz API. Wpisywane znaki nie będą widoczne.");
+        println!("\n7/7 — Paste your API key now. Input will be hidden.");
         loop {
-            match secret::prompt_key("Klucz API (ukryty): ") {
+            match secret::prompt_key("API key (hidden): ") {
                 Ok(key) => break key,
                 Err(error) if error.is::<secret::InvalidKey>() => {
-                    eprintln!("{error}\nSpróbuj ponownie. Wpisywane znaki pozostają ukryte.")
+                    eprintln!("{error}\nTry again. Input remains hidden.")
                 }
                 Err(error) => return Err(error),
             }
@@ -237,11 +239,11 @@ fn check_hotkeys(
             Err(error) => {
                 if !interactive || cli.keybind.is_some() {
                     return Err(error)
-                        .context("Skrót jest niedostępny. Użyj --change, aby wybrać inny.");
+                        .context("Shortcut unavailable. Use --change to choose another.");
                 }
-                eprintln!("Nie można użyć wybranego skrótu: {error}");
+                eprintln!("Cannot use the selected shortcut: {error}");
                 loop {
-                    let input = prompt("Inny skrót [Ctrl+Shift+F8]: ")?;
+                    let input = prompt("Another shortcut [Ctrl+Shift+F8]: ")?;
                     let input = if input.is_empty() {
                         "Ctrl+Shift+F8"
                     } else {
@@ -255,7 +257,7 @@ fn check_hotkeys(
                             settings.keybind = key;
                             break;
                         }
-                        Err(_) => eprintln!("Nieprawidłowy skrót. Wpisz np. Ctrl+Shift+F8."),
+                        Err(_) => eprintln!("Invalid shortcut. Enter e.g. Ctrl+Shift+F8."),
                     }
                 }
             }
@@ -266,18 +268,18 @@ fn check_hotkeys(
             Ok(()) => break,
             Err(error) => {
                 if !interactive || cli.pause_keybind.is_some() {
-                    return Err(error).context("Skrót pauzy jest niedostępny. Użyj --change.");
+                    return Err(error).context("Pause shortcut unavailable. Use --change.");
                 }
-                eprintln!("Nie można użyć skrótu pauzy: {error}");
+                eprintln!("Cannot use the pause shortcut: {error}");
                 loop {
-                    let input = prompt("Inny skrót pauzy [brak]: ")?;
+                    let input = prompt("Another pause shortcut [none]: ")?;
                     match setup::configured_pause_keybind(&input, &settings.keybind) {
                         Ok(key) => {
                             settings.pause_keybind = key;
                             break;
                         }
                         Err(_) => eprintln!(
-                            "Nieprawidłowy lub powtórzony skrót. Wpisz np. Ctrl+Shift+F9 albo brak."
+                            "Invalid or duplicate shortcut. Enter e.g. Ctrl+Shift+F9 or none."
                         ),
                     }
                 }
@@ -300,8 +302,8 @@ async fn detach(runtime: &Path, startup: Startup, key: Zeroizing<String>) -> Res
     platform::detach(&mut command);
     let mut child = command
         .spawn()
-        .context("Nie można uruchomić procesu w tle.")?;
-    let mut input = child.stdin.take().context("Brak stdin procesu.")?;
+        .context("Cannot start the background process.")?;
+    let mut input = child.stdin.take().context("Process stdin is missing.")?;
     input.write_all(key.as_bytes()).await?;
     input.write_all(b"\n").await?;
     input
@@ -310,7 +312,7 @@ async fn detach(runtime: &Path, startup: Startup, key: Zeroizing<String>) -> Res
     input.write_all(b"\n").await?;
     drop(input);
     drop(key);
-    let mut output = BufReader::new(child.stdout.take().context("Brak stdout procesu.")?);
+    let mut output = BufReader::new(child.stdout.take().context("Process stdout is missing.")?);
     let mut response = String::new();
     // First setup may need an OS keyring unlock; keys never travel in argv/env.
     let ready = timeout(Duration::from_secs(60), output.read_line(&mut response)).await;
@@ -318,12 +320,12 @@ async fn detach(runtime: &Path, startup: Startup, key: Zeroizing<String>) -> Res
         platform::terminate(&mut child).await;
         let _ = timeout(Duration::from_secs(5), child.wait()).await;
         bail!(
-            "Start nie powiódł się. Sprawdź {} (bez kluczy i treści odpowiedzi). Poprzednia konfiguracja powinna pozostać dostępna.",
+            "Startup failed. Check {} (no keys or answer content). The previous configuration should remain available.",
             runtime.join("daemon.log").display()
         );
     }
     println!(
-        "Działa w tle. Odpowiedź tylko na pasku. Zmiana: --change; zakończenie: screen-answer stop"
+        "Running in the background. Answers appear only in the tray. Reconfigure: --change; stop: screen-answer stop"
     );
     Ok(())
 }
@@ -343,7 +345,7 @@ pub(crate) async fn stop(runtime: &Path) -> Result<()> {
         }
     })
     .await
-    .context("Proces nie zwolnił jeszcze blokady; ponów polecenie.")?;
+    .context("The process has not released its lock yet; retry the command.")?;
     Ok(())
 }
 
@@ -354,7 +356,7 @@ pub(crate) async fn forget_key(runtime: &Path) -> Result<()> {
     }
     let _worker = lock(runtime)?;
     let Some(mut saved) = config::load(runtime)? else {
-        println!("Nie ma zapisanej konfiguracji ani przypisanego klucza.");
+        println!("No saved configuration or associated key.");
         return Ok(());
     };
     saved.retire_active();
@@ -374,11 +376,11 @@ pub(crate) async fn forget_key(runtime: &Path) -> Result<()> {
     transaction.commit();
     if !saved.retired_credentials.is_empty() {
         bail!(
-            "Program zatrzymany i automatyczne użycie klucza wyłączone, ale nie wszystkie wpisy usunięto z magazynu. Odblokuj magazyn i ponów forget-key."
+            "App stopped and automatic key use disabled, but some credential store entries remain. Unlock the store and retry forget-key."
         );
     }
     println!(
-        "Zapisane klucze tej konfiguracji usunięte; program zatrzymany. Niesekretne ustawienia pozostają."
+        "Saved keys for this configuration deleted; app stopped. Non-secret settings retained."
     );
     Ok(())
 }

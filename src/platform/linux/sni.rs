@@ -148,9 +148,7 @@ impl Cells {
                             break;
                         }
                         if attempt == 2 {
-                            eprintln!(
-                                "Nie udało się ponownie zarejestrować wskaźnika w zasobniku."
-                            );
+                            eprintln!("Cannot re-register the tray indicator.");
                         } else {
                             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                         }

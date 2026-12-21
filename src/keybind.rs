@@ -3,13 +3,13 @@ use anyhow::{Context, Result, bail};
 /// Common spelling; platform-specific code validates the actual supported key symbols.
 pub fn normalize_keybind(input: &str) -> Result<String> {
     let mut parts: Vec<&str> = input.split('+').collect();
-    let key = parts.pop().context("Pusty skrót.")?;
+    let key = parts.pop().context("Empty keybind.")?;
     let key = match key.to_ascii_lowercase().as_str() {
         "printscreen" | "print-screen" | "prtsc" | "print" => "Print",
         _ => key,
     };
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        bail!("Nieprawidłowy klawisz. Przykład: Print lub Ctrl+Shift+F8.");
+        bail!("Invalid key. Example: Print or Ctrl+Shift+F8.");
     }
     let mut modifiers = Vec::new();
     for modifier in parts {
@@ -19,10 +19,10 @@ pub fn normalize_keybind(input: &str) -> Result<String> {
             "alt" => "Alt",
             "super" | "win" => "Super",
             "mod" => "Mod",
-            _ => bail!("Nieznany modyfikator skrótu: {modifier}"),
+            _ => bail!("Unknown keybind modifier: {modifier}"),
         };
         if modifiers.contains(&m) {
-            bail!("Powtórzony modyfikator skrótu.");
+            bail!("Duplicate keybind modifier.");
         }
         modifiers.push(m);
     }

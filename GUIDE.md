@@ -128,7 +128,7 @@ Set an optional pause shortcut such as **Ctrl+Shift+F9** in the wizard, or use `
 ### Answers and providers
 
 - Anthropic/Claude, OpenAI, OpenRouter, Gemini, and custom APIs compatible with OpenAI Chat Completions **and images**.
-- Digits: **1–9** (A–I). Dots: **1–6** (A–F). Multiple answers such as `1'2'3` use full-size cells, not tiny text inside one icon.
+- Digits: **1–9** (A–I). Dots: **1–6** (A–F). In source builds, `demo "1'2'3"` shows `123` or three separate dot patterns. The tray controls spacing between icons. The v0.1.5 release still shows apostrophes.
 - `-`: ready or paused (same appearance); `…`: analyzing; `?`: no recognized answer; `!`: error.
 - One request at a time; repeated presses are not queued, and there are no automatic paid retries.
 

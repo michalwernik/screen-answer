@@ -82,8 +82,9 @@ fn parse_structured_multiple_answer(text: &str) -> Result<Answer> {
     struct Response {
         answers: Vec<String>,
     }
-    let response: Response = serde_json::from_str(text)
-        .map_err(|_| anyhow::anyhow!("API nie zwróciło wymaganego JSON z tablicą answers."))?;
+    let response: Response = serde_json::from_str(text).map_err(|_| {
+        anyhow::anyhow!("API did not return the required JSON with an answers array.")
+    })?;
     if response.answers.is_empty() {
         return Ok(Answer::Unknown);
     }
@@ -92,7 +93,7 @@ fn parse_structured_multiple_answer(text: &str) -> Result<Answer> {
         .iter()
         .map(|value| match value.as_bytes() {
             [b'1'..=b'9'] => Ok(value.as_bytes()[0] - b'0'),
-            _ => bail!("API zwróciło nieprawidłową wartość na liście odpowiedzi."),
+            _ => bail!("API returned an invalid value in the answer list."),
         })
         .collect();
     Ok(Answer::Multiple(Choices::new(&values?)?))
@@ -107,26 +108,26 @@ fn parse_structured_answer(text: &str) -> Result<Answer> {
 
     // Do not surface serde's raw errors: they may quote private response content.
     let response: Response = serde_json::from_str(text).map_err(|_| {
-        anyhow::anyhow!("API nie zwróciło wymaganej odpowiedzi JSON z polem answer. Wybrany model/serwer musi obsługiwać structured outputs.")
+        anyhow::anyhow!("API did not return the required JSON with an answer field. The model/server must support structured outputs.")
     })?;
     if !VALID_ANSWERS.contains(&response.answer.as_str()) {
-        bail!("API zwróciło wartość spoza dozwolonego zbioru 1–9 albo ?.");
+        bail!("API returned a value outside the allowed set: 1–9 or ?.");
     }
     parse_answer(&response.answer)
 }
 
 pub fn validate_base_url(base: &str) -> Result<Url> {
-    let url = Url::parse(base).context("Nieprawidłowy adres API.")?;
+    let url = Url::parse(base).context("Invalid API URL.")?;
     if !url.username().is_empty()
         || url.password().is_some()
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        bail!("Adres API nie może zawierać loginu, hasła, query ani fragmentu.");
+        bail!("API URL must not contain a username, password, query, or fragment.");
     }
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     if url.scheme() != "https" && !(url.scheme() == "http" && local) {
-        bail!("API wymaga HTTPS (HTTP dozwolone tylko na localhost).");
+        bail!("API requires HTTPS (HTTP is allowed only on localhost).");
     }
     Ok(url)
 }
@@ -135,13 +136,13 @@ pub fn validate_base_url(base: &str) -> Result<Url> {
 /// client is reserved for the actual worker process, not repeated in the launcher.
 pub fn endpoint_url(provider: Provider, model: &str, base: &str) -> Result<Url> {
     if model.trim().is_empty() {
-        bail!("Nazwa modelu nie może być pusta.");
+        bail!("Model name must not be empty.");
     }
     let mut endpoint = validate_base_url(base)?;
     {
         let mut segments = endpoint
             .path_segments_mut()
-            .map_err(|_| anyhow::anyhow!("Nieprawidłowa ścieżka API."))?;
+            .map_err(|_| anyhow::anyhow!("Invalid API path."))?;
         segments.pop_if_empty();
         match provider {
             Provider::Anthropic => {
@@ -153,7 +154,7 @@ pub fn endpoint_url(provider: Provider, model: &str, base: &str) -> Result<Url> 
             Provider::Gemini => {
                 if model.contains('/') || model.contains(':') {
                     bail!(
-                        "Dla Gemini podaj sam identyfikator modelu, bez models/ ani :generateContent."
+                        "For Gemini, use only the model ID, without models/ or :generateContent."
                     );
                 }
                 segments
@@ -167,23 +168,23 @@ pub fn endpoint_url(provider: Provider, model: &str, base: &str) -> Result<Url> 
 
 fn sensitive_header(value: &str) -> Result<header::HeaderValue> {
     let mut value = header::HeaderValue::from_str(value)
-        .map_err(|_| anyhow::anyhow!("Klucz zawiera niedozwolone znaki."))?;
+        .map_err(|_| anyhow::anyhow!("Key contains invalid characters."))?;
     value.set_sensitive(true);
     Ok(value)
 }
 
 fn http_error_hint(status: u16) -> &'static str {
     match status {
-        400 => "Nieprawidłowe parametry żądania lub model bez obsługi wymaganych funkcji.",
-        401 => "Klucz API jest nieprawidłowy albo wygasł.",
-        403 => "Brak uprawnień do API lub wybranego modelu.",
+        400 => "Invalid request parameters or model does not support the required features.",
+        401 => "API key is invalid or expired.",
+        403 => "Access denied to the API or selected model.",
         404 => {
-            "Nie znaleziono modelu lub adresu API. Sprawdź dokładną nazwę (claude-, nie claud-) i dostęp do modelu."
+            "Model or API URL not found. Check the exact name (claude-, not claud-) and model access."
         }
-        413 => "Obraz lub żądanie przekracza limit dostawcy.",
-        429 => "Przekroczono limit zapytań/tokenów lub dostępne saldo. Sprawdź panel dostawcy.",
-        500..=599 => "Błąd po stronie dostawcy API. Spróbuj później.",
-        _ => "Żądanie API nie powiodło się. Sprawdź konfigurację dostawcy.",
+        413 => "Image or request exceeds the provider's limit.",
+        429 => "Request/token limit or available balance exceeded. Check the provider's dashboard.",
+        500..=599 => "API provider error. Try again later.",
+        _ => "API request failed. Check the provider configuration.",
     }
 }
 
@@ -207,7 +208,7 @@ impl Api {
     ) -> Result<Self> {
         let endpoint = endpoint_url(provider, &model, base)?;
         if key.trim().is_empty() {
-            bail!("Klucz API nie może być pusty.");
+            bail!("API key must not be empty.");
         }
         Ok(Self {
             client: Client::builder()
@@ -311,9 +312,9 @@ impl Api {
         // Never log request/response bodies: they can contain both private data and credentials.
         let mut response = request.send().await.map_err(|err| {
             if err.is_timeout() {
-                anyhow::anyhow!("Upłynął limit czasu API.")
+                anyhow::anyhow!("API request timed out.")
             } else {
-                anyhow::anyhow!("Nie udało się połączyć z API (sieć/TLS).")
+                anyhow::anyhow!("Could not connect to API (network/TLS).")
             }
         })?;
         if !response.status().is_success() {
@@ -327,15 +328,15 @@ impl Api {
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|_| anyhow::anyhow!("Nie udało się odczytać odpowiedzi API."))?
+            .map_err(|_| anyhow::anyhow!("Could not read the API response."))?
         {
             if bytes.len() + chunk.len() > MAX_RESPONSE {
-                bail!("Odpowiedź API jest zbyt duża.");
+                bail!("API response is too large.");
             }
             bytes.extend_from_slice(&chunk);
         }
         let value: Value =
-            serde_json::from_slice(&bytes).context("API nie zwróciło poprawnego JSON.")?;
+            serde_json::from_slice(&bytes).context("API did not return valid JSON.")?;
         self.extract(&value)
     }
 
@@ -345,10 +346,10 @@ impl Api {
                 match value["stop_reason"].as_str() {
                     Some("end_turn") => {}
                     Some("max_tokens") => bail!(
-                        "Model osiągnął limit {ANTHROPIC_MAX_TOKENS} tokenów (myślenie + odpowiedź), zanim zakończył odpowiedź. Nie ponawiam automatycznie płatnego zapytania."
+                        "Model reached the {ANTHROPIC_MAX_TOKENS}-token limit (thinking + answer) before completing its response. The paid request will not be retried automatically."
                     ),
-                    Some("refusal") => bail!("Model odmówił odpowiedzi."),
-                    _ => bail!("Model nie zakończył odpowiedzi prawidłowo."),
+                    Some("refusal") => bail!("Model refused to answer."),
+                    _ => bail!("Model did not complete its response properly."),
                 }
                 join_text(&value["content"], |part| {
                     part["type"].as_str() == Some("text")
@@ -357,17 +358,17 @@ impl Api {
             Provider::Openai | Provider::Openrouter => {
                 let choice = &value["choices"][0];
                 if choice["finish_reason"].as_str() != Some("stop") {
-                    bail!("Model nie zakończył odpowiedzi prawidłowo.");
+                    bail!("Model did not complete its response properly.");
                 }
                 choice["message"]["content"]
                     .as_str()
-                    .context("Brak tekstowej odpowiedzi modelu.")?
+                    .context("Model response has no text.")?
                     .to_string()
             }
             Provider::Gemini => {
                 let choice = &value["candidates"][0];
                 if choice["finishReason"].as_str() != Some("STOP") {
-                    bail!("Model nie zakończył odpowiedzi prawidłowo.");
+                    bail!("Model did not complete its response properly.");
                 }
                 join_text(&choice["content"]["parts"], |part| {
                     part["thought"].as_bool() != Some(true)
@@ -384,7 +385,7 @@ impl Api {
         };
         if answer.values().iter().any(|n| *n > self.mode.max_choices()) {
             bail!(
-                "Model zwrócił odpowiedź poza limitem {} opcji wybranego trybu.",
+                "Model returned an answer exceeding the selected mode's limit of {} choices.",
                 self.mode.max_choices()
             );
         }
@@ -395,7 +396,7 @@ impl Api {
 fn join_text(value: &Value, include: impl Fn(&Value) -> bool) -> Result<String> {
     Ok(value
         .as_array()
-        .context("Brak bloków tekstowych modelu.")?
+        .context("Model response has no text blocks.")?
         .iter()
         .filter(|part| include(part))
         .filter_map(|part| part["text"].as_str())

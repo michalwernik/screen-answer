@@ -42,14 +42,6 @@ pub fn cell_states(mut state: State, mode: AnswerMode, count: usize) -> Vec<Opti
     cells
 }
 
-pub fn render_cell(state: State, mode: AnswerMode, prefixed: bool) -> Icon {
-    let mut icon = render(state, mode);
-    if prefixed {
-        add_apostrophe(&mut icon);
-    }
-    icon
-}
-
 fn glyph(c: char) -> [u8; 7] {
     match c {
         '1' => [4, 12, 4, 4, 4, 4, 14],
@@ -80,7 +72,7 @@ fn dot_centers(n: u8) -> &'static [(i32, i32)] {
     }
 }
 
-fn render(state: State, mode: AnswerMode) -> Icon {
+pub fn render_cell(state: State, mode: AnswerMode) -> Icon {
     let mut data = vec![0u8; 32 * 32 * 4];
     if let State::Answer(Answer::Choice(n)) = state
         && mode == AnswerMode::Dots
@@ -127,19 +119,6 @@ fn render(state: State, mode: AnswerMode) -> Icon {
     }
 }
 
-fn add_apostrophe(icon: &mut Icon) {
-    for row in icon.data.chunks_exact_mut(32 * 4) {
-        row.copy_within(..28 * 4, 4 * 4);
-        row[..4 * 4].fill(0);
-    }
-    for y in 5..11 {
-        for x in 3..=if y < 9 { 5 } else { 4 } {
-            let i = (y * 32 + x) * 4;
-            icon.data[i..i + 4].copy_from_slice(&[255; 4]);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,7 +149,7 @@ mod tests {
     #[test]
     fn digits_and_statuses_are_distinct_and_transparent() {
         let mut images: Vec<_> = (1..=9)
-            .map(|n| render_cell(State::Answer(Answer::Choice(n)), AnswerMode::Digits, false))
+            .map(|n| render_cell(State::Answer(Answer::Choice(n)), AnswerMode::Digits))
             .collect();
         for state in [
             State::Idle,
@@ -178,7 +157,7 @@ mod tests {
             State::Error,
             State::Answer(Answer::Unknown),
         ] {
-            images.push(render_cell(state, AnswerMode::Digits, false));
+            images.push(render_cell(state, AnswerMode::Digits));
         }
         for (i, image) in images.iter().enumerate() {
             assert_eq!(
@@ -199,7 +178,7 @@ mod tests {
     }
 
     #[test]
-    fn agreed_dot_layout_and_separator_do_not_change() {
+    fn dots_have_one_component_per_pip() {
         assert_eq!(
             dot_centers(5),
             &[(16, 6), (10, 16), (22, 16), (10, 26), (22, 26)]
@@ -208,20 +187,9 @@ mod tests {
             dot_centers(6),
             &[(10, 6), (22, 6), (10, 16), (22, 16), (10, 26), (22, 26)]
         );
-        for mode in [AnswerMode::Digits, AnswerMode::Dots] {
-            for n in 1..=mode.max_choices() {
-                let a = render_cell(State::Answer(Answer::Choice(n)), mode, false);
-                let b = render_cell(State::Answer(Answer::Choice(n)), mode, true);
-                if mode == AnswerMode::Dots {
-                    assert_eq!(components(&a), n as usize);
-                }
-                assert_eq!(components(&b), components(&a) + 1);
-                assert_eq!(
-                    b.data.chunks_exact(4).filter(|p| p[0] > 0).count(),
-                    a.data.chunks_exact(4).filter(|p| p[0] > 0).count() + 16
-                );
-                assert!(b.data.chunks_exact(4).all(|p| p == [0; 4] || p == [255; 4]));
-            }
+        for n in 1..=AnswerMode::Dots.max_choices() {
+            let icon = render_cell(State::Answer(Answer::Choice(n)), AnswerMode::Dots);
+            assert_eq!(components(&icon), n as usize);
         }
     }
 

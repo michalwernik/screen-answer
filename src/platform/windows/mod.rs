@@ -49,8 +49,8 @@ pub fn doctor(cli: &Cli, runtime: &Path) -> Result<()> {
     )?;
     capture::check_environment()?;
     println!(
-        "Windows: natywne Win32/GDI, bez dodatkowych programów\nSkrót: {key}\nSkrót pauzy: {}\nSkładnia poprawna; dostępność skrótów sprawdzana przy starcie\nStan użytkownika: {}\nSprawdź zasobnik poleceniem demo. Jeśli Print Screen jest zajęty przez Narzędzie Wycinanie, wybierz inny skrót.",
-        pause.as_deref().unwrap_or("brak"),
+        "Windows: native Win32/GDI, no extra programs\nKeybind: {key}\nPause keybind: {}\nSyntax valid; keybind availability checked at startup\nUser state: {}\nCheck the tray with the demo command. If Snipping Tool uses Print Screen, choose another keybind.",
+        pause.as_deref().unwrap_or("none"),
         runtime.display()
     );
     Ok(())

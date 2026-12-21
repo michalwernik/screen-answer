@@ -20,7 +20,7 @@ struct Logical {
 pub async fn capture() -> Result<Vec<u8>> {
     timeout(Duration::from_secs(15), capture_inner())
         .await
-        .context("Upłynął limit czasu zrzutu ekranu.")?
+        .context("Screenshot capture timed out.")?
 }
 
 async fn capture_inner() -> Result<Vec<u8>> {
@@ -29,15 +29,14 @@ async fn capture_inner() -> Result<Vec<u8>> {
         .kill_on_drop(true)
         .output()
         .await
-        .context("Nie można uruchomić niri.")?;
+        .context("Cannot start niri.")?;
     if !result.status.success() {
-        bail!("Nie można ustalić aktywnego monitora Niri.");
+        bail!("Cannot determine the active Niri monitor.");
     }
-    let output: Output =
-        serde_json::from_slice(&result.stdout).context("Brak aktywnego monitora.")?;
+    let output: Output = serde_json::from_slice(&result.stdout).context("No active monitor.")?;
     let scale = output.logical.map(|l| l.scale).unwrap_or(1.0);
     if !scale.is_finite() || scale <= 0.0 {
-        bail!("Nieprawidłowa skala monitora.");
+        bail!("Invalid monitor scale.");
     }
     let scale = scale.to_string();
     let mut child = Command::new("grim")
@@ -57,23 +56,23 @@ async fn capture_inner() -> Result<Vec<u8>> {
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .spawn()
-        .context("Nie można uruchomić grim. Zainstaluj grim z obsługą JPEG.")?;
+        .context("Cannot start grim. Install grim with JPEG support.")?;
     let mut bytes = Vec::new();
     child
         .stdout
         .take()
-        .context("Brak wyjścia grim.")?
+        .context("No grim output.")?
         .take(MAX_IMAGE as u64 + 1)
         .read_to_end(&mut bytes)
         .await?;
     if bytes.len() > MAX_IMAGE {
-        bail!("Zrzut przekracza limit 4 MiB; zmniejsz rozdzielczość monitora.");
+        bail!("Screenshot exceeds the 4 MiB limit; reduce the monitor resolution.");
     }
     if !child.wait().await?.success() {
-        bail!("grim nie wykonał zrzutu (sprawdź obsługę screencopy w compositorze).");
+        bail!("grim capture failed (check compositor screencopy support).");
     }
     if !bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-        bail!("grim nie zwrócił obrazu JPEG.");
+        bail!("grim did not return a JPEG image.");
     }
     Ok(bytes)
 }

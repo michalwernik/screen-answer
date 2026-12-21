@@ -57,7 +57,7 @@ pub fn validate_keybind_pair(key: &str, pause: Option<&str>) -> Result<()> {
     if let Some(pause) = pause {
         let pause = crate::keybind::normalize_keybind(pause)?;
         if key.eq_ignore_ascii_case(&pause) {
-            bail!("Skrót pauzy musi być inny niż skrót analizy.");
+            bail!("Pause and analysis keybinds must differ.");
         }
     }
     Ok(())
@@ -85,14 +85,14 @@ pub fn doctor(cli: &Cli, runtime: &Path) -> Result<()> {
     let grim = std::process::Command::new("grim")
         .arg("-h")
         .output()
-        .context("Brak grim.")?;
+        .context("grim is missing.")?;
     if !grim.status.success() {
-        bail!("grim -h zakończył się błędem.");
+        bail!("grim -h failed.");
     }
     println!(
-        "Niri: {}\nSkrót: {key}\nSkrót pauzy: {}\nWalidacja nakładki: OK\ngrim: dostępny\nStan: {}\nSprawdź widoczność zasobnika poleceniem demo.",
+        "Niri: {}\nKeybind: {key}\nPause keybind: {}\nOverlay validation: OK\ngrim: available\nState: {}\nCheck tray visibility with the demo command.",
         startup.niri_config.display(),
-        pause.as_deref().unwrap_or("brak"),
+        pause.as_deref().unwrap_or("none"),
         runtime.display()
     );
     Ok(())
