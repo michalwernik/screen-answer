@@ -17,13 +17,23 @@ use crossterm::{
 /// Esc and Ctrl-C cancel. Empty menus cancel without touching the terminal.
 /// Titles may contain multiple lines; all displayed text is control-sanitized.
 pub fn choose(title: &str, rows: &[String], selected: usize) -> Result<Option<usize>> {
-    Ok(run_menu(title, rows, selected, false)?.map(|(index, _)| index))
+    choose_grouped(title, rows, selected, &[])
+}
+
+/// Leave a blank line before each listed zero-based row when space permits.
+pub fn choose_grouped(
+    title: &str,
+    rows: &[String],
+    selected: usize,
+    gaps: &[usize],
+) -> Result<Option<usize>> {
+    Ok(run_menu(title, rows, selected, false, gaps)?.map(|(index, _)| index))
 }
 
 /// Like `choose`, but Left/Right return the row and -1/+1 for live adjustments.
 /// Enter and numeric shortcuts return a delta of zero; Esc/Ctrl-C cancel.
 pub fn adjust(title: &str, rows: &[String], selected: usize) -> Result<Option<(usize, i8)>> {
-    run_menu(title, rows, selected, true)
+    run_menu(title, rows, selected, true, &[])
 }
 
 fn run_menu(
@@ -31,6 +41,7 @@ fn run_menu(
     rows: &[String],
     selected: usize,
     adjusting: bool,
+    gaps: &[usize],
 ) -> Result<Option<(usize, i8)>> {
     if rows.is_empty() {
         return Ok(None);
@@ -38,7 +49,7 @@ fn run_menu(
     let mut selected = selected.min(rows.len() - 1);
     let mut screen = Screen::open()?;
     loop {
-        draw_menu(&mut screen.out, title, rows, selected, adjusting)?;
+        draw_menu(&mut screen.out, title, rows, selected, adjusting, gaps)?;
         loop {
             match event::read().context("read menu key")? {
                 Event::Key(key) => match menu_key(key, &mut selected, rows.len(), adjusting) {
@@ -293,6 +304,7 @@ fn draw_menu(
     rows: &[String],
     selected: usize,
     adjusting: bool,
+    gaps: &[usize],
 ) -> io::Result<()> {
     let (width, height) = dimensions();
     let width = width.saturating_sub(1);
@@ -304,14 +316,15 @@ fn draw_menu(
         line(out, y, text, width)?;
     }
     let start = visible_start(selected, rows.len(), capacity);
+    let show_gaps = rows.len() + gaps.len() <= capacity;
+    let mut y = header;
     for (offset, row) in rows.iter().enumerate().skip(start).take(capacity) {
+        if show_gaps && gaps.contains(&offset) {
+            y += 1;
+        }
         let marker = if offset == selected { '>' } else { ' ' };
-        line(
-            out,
-            header + offset - start,
-            &format!("{marker} {}. {row}", offset + 1),
-            width,
-        )?;
+        line(out, y, &format!("{marker} {}. {row}", offset + 1), width)?;
+        y += 1;
     }
     if footer > 0 {
         let hint = if adjusting {

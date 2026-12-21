@@ -27,25 +27,22 @@ pub(crate) fn edit(settings: &mut Settings, timeout: &mut u64, has_key: bool) ->
             settings.model,
             settings.base_url
         );
-        let Some(index) = choose(
-            &title,
-            &[
-                "AI provider and model",
-                "Appearance",
-                "Shortcuts",
-                "Behavior",
-                "Security",
-                "Reset preferences",
-                if replace_key {
-                    "Save and enter new key"
-                } else {
-                    "Save and start"
-                },
-                "Discard changes",
-            ],
-            selected,
-        )?
-        else {
+        let rows = [
+            "AI provider and model",
+            "Appearance",
+            "Shortcuts",
+            "Behavior",
+            "Security",
+            "Reset preferences",
+            if replace_key {
+                "Save and enter new key"
+            } else {
+                "Save and start"
+            },
+            "Discard changes",
+        ]
+        .map(String::from);
+        let Some(index) = menu::choose_grouped(&title, &rows, selected, &[0, 5, 6])? else {
             return Ok(Action::Cancel);
         };
         selected = index;
