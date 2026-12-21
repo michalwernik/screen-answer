@@ -6,7 +6,7 @@ use crate::{
 use anyhow::{Context, Result, bail};
 use std::{
     fs::File,
-    io,
+    io::{self, IsTerminal},
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -51,14 +51,30 @@ async fn is_running(runtime: &Path) -> Result<bool> {
     }
 }
 
-pub(crate) async fn start(cli: Cli, runtime: PathBuf) -> Result<()> {
+pub(crate) async fn start(mut cli: Cli, runtime: PathBuf) -> Result<()> {
     let _launch = launcher_lock(&runtime)?;
     let running = is_running(&runtime).await?;
     if running && !cli.change && !overrides(&cli) && !cli.session_only && cli.timeout.is_none() {
+        println!("Screen Answer is already running in the background.");
+        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+            println!("Use --change to reconfigure or stop to quit.");
+            return Ok(());
+        }
         println!(
-            "The app is already running in the background. Reconfigure: --change; stop: stop."
+            "\n  1. Close this menu (keep running)\n  2. Change settings\n  3. Pause / resume\n  4. Stop Screen Answer\n"
         );
-        return Ok(());
+        loop {
+            match prompt("Choose [1]: ")?.as_str() {
+                "" | "1" => return Ok(()),
+                "2" => {
+                    cli.change = true;
+                    break;
+                }
+                "3" => return client(&runtime, "toggle-pause").await,
+                "4" => return stop(&runtime).await,
+                _ => println!("Enter a number from 1 to 4."),
+            }
+        }
     }
     let saved = match config::load(&runtime) {
         Ok(saved) => saved,

@@ -171,6 +171,27 @@ async fn main() {
     platform::initialize();
     if let Err(err) = entry().await {
         eprintln!("Error: {err:#}");
+        #[cfg(target_os = "windows")]
+        {
+            use std::io::IsTerminal;
+            if std::env::args_os().len() == 1
+                && io::stdin().is_terminal()
+                && io::stderr().is_terminal()
+            {
+                // An Explorer launch closes its console when the process exits.
+                let mut processes = [0u32; 2];
+                // SAFETY: the buffer holds exactly the two process IDs requested.
+                if unsafe {
+                    windows_sys::Win32::System::Console::GetConsoleProcessList(
+                        processes.as_mut_ptr(),
+                        2,
+                    )
+                } == 1
+                {
+                    let _ = prompt("Press Enter to close.");
+                }
+            }
+        }
         std::process::exit(1);
     }
 }

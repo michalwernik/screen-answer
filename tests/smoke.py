@@ -109,7 +109,7 @@ def expected_cell_pixels(n, mode):
     return pixels
 
 
-def interactive_start(args, env, answers):
+def interactive_start(args, env, answers, expected='Running in the background'):
     """Drive the actual wizard in a terminal, matching each prompt in sequence."""
     pid, master = pty.fork()
     if pid == 0:
@@ -148,7 +148,7 @@ def interactive_start(args, env, answers):
         assert step == len(answers), transcript
         assert b'test-secret-never-log' not in transcript, transcript
         assert b'test-invisible' not in transcript, transcript
-        assert b'Running in the background' in transcript, transcript
+        assert expected.encode() in transcript, transcript
         return transcript.decode()
     finally:
         os.close(master)
@@ -381,7 +381,13 @@ def main():
                         if pause is not None:
                             assert f'{pause} repeat=false' in overlay
                         cli('status')
-                        cli('stop')
+                        menu_args = [str(BINARY), '--runtime-dir', str(runtime)]
+                        for choice in ['', '3', '3', '4']:
+                            menu = interactive_start(menu_args, env, [('Choose [1]: ', choice)], 'already running')
+                            assert 'Stop Screen Answer' in menu and 'API key' not in menu
+                            if choice != '4':
+                                cli('status')
+                        assert not (runtime / 'control.sock').exists()
                         assert API.count == 2, 'Wizard must never capture or call an API'
                     print('PASS: wizard without setup flags, first-run defaults, saved choices, empty/invalid key retry without echo, provider/model/keybind changes, custom API URL')
                     # Reproduce the reported typo; choose Opus by number without a real API call.
