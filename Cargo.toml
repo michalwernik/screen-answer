@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.89"
 description = "Hotkey-triggered visual multiple-choice assistant for Linux and Windows"
 license = "MIT"
-authors = ["michalwernik"]
+authors = ["Michał Wernik"]
 repository = "https://github.com/michalwernik/screen-answer"
 readme = "README.md"
 

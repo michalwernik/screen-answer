@@ -194,4 +194,4 @@ The app itself needs no script. Unit/IPC tests live in source/CI (`cargo test`),
 
 ## License
 
-[MIT](LICENSE). Copyright © 2026 michalwernik. Run `--license` to print the full license text.
+[MIT](LICENSE). Copyright © 2026 Michał Wernik. Run `--license` to print the full license text.
