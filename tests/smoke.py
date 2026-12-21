@@ -88,7 +88,7 @@ class API(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def expected_cell_pixels(n, mode):
+def expected_cell_pixels(n, mode, grouped=False):
     if mode == 'dots':
         centers = {
             1: [(16,16)], 2: [(10,16),(22,16)], 3: [(16,10),(10,22),(22,22)],
@@ -96,16 +96,20 @@ def expected_cell_pixels(n, mode):
             5: [(16,6),(10,16),(22,16),(10,26),(22,26)],
             6: [(10,6),(22,6),(10,16),(22,16),(10,26),(22,26)],
         }[n]
-        pixels = {(x,y) for cx,cy in centers for y in range(cy-3,cy+4)
-                  for x in range(cx-3,cx+4) if (x-cx)**2 + (y-cy)**2 <= 9}
+        if grouped:
+            centers = [({10: 8, 16: 16, 22: 24}[x], y) for x, y in centers]
+        r = 4 if grouped else 3
+        pixels = {(x,y) for cx,cy in centers for y in range(cy-r,cy+r+1)
+                  for x in range(cx-r,cx+r+1) if (x-cx)**2 + (y-cy)**2 <= r*r}
     else:
         glyphs = {
             1: [4,12,4,4,4,4,14], 2: [14,17,1,2,4,8,31], 3: [30,1,1,14,1,1,30],
             4: [2,6,10,18,31,2,2], 5: [31,16,16,30,1,1,30], 6: [14,16,16,30,17,17,14],
             7: [31,1,2,4,8,8,8], 8: [14,17,17,14,17,17,14], 9: [14,17,17,15,1,1,14],
         }
-        pixels = {(9+col*3+dx, 5+row*3+dy) for row,bits in enumerate(glyphs[n])
-                  for col in range(5) if bits & (1 << (4-col)) for dy in range(3) for dx in range(3)}
+        left, top, w, h = (4, 2, 5, 4) if grouped else (9, 5, 3, 3)
+        pixels = {(left+col*w+dx, top+row*h+dy) for row,bits in enumerate(glyphs[n])
+                  for col in range(5) if bits & (1 << (4-col)) for dy in range(h) for dx in range(w)}
     return pixels
 
 
@@ -505,7 +509,7 @@ def main():
                         wait_for(lambda: active_slots() == [0, 1])
                         for slot, value in enumerate([1,2]):
                             pixels = assert_transparent_no_hover(cells[slot])
-                            assert {(i%32,i//32) for i,p in enumerate(pixels) if p[0]} == expected_cell_pixels(value, display)
+                            assert {(i%32,i//32) for i,p in enumerate(pixels) if p[0]} == expected_cell_pixels(value, display, grouped=True)
                         time.sleep(0.8)  # hotkey debounce
 
                         # Longest possible answer must not be squeezed, truncated or duplicated.
@@ -516,7 +520,7 @@ def main():
                         wait_for(lambda: active_slots() == list(range(max_choices)))
                         for slot in range(max_choices):
                             pixels = assert_transparent_no_hover(cells[slot])
-                            assert {(i%32,i//32) for i,p in enumerate(pixels) if p[0]} == expected_cell_pixels(slot+1, display)
+                            assert {(i%32,i//32) for i,p in enumerate(pixels) if p[0]} == expected_cell_pixels(slot+1, display, grouped=True)
                         time.sleep(0.8)
 
                         # Pausing a full answer clears every trailing cell and shows the exact idle dash.

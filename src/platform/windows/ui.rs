@@ -902,7 +902,7 @@ mod tests {
             reverse_active_cells(&mut icons);
             let expected: Vec<_> = [6, 3, 1]
                 .into_iter()
-                .map(|n| Some(render_cell(State::Answer(Answer::Choice(n)), mode)))
+                .map(|n| Some(render_cell(State::GroupChoice(n), mode)))
                 .chain([None, None])
                 .collect();
             assert_eq!(icons, expected);
