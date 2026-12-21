@@ -4,7 +4,7 @@
 [![Latest release](https://img.shields.io/github/v/release/michalwernik/screen-answer)](https://github.com/michalwernik/screen-answer/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[Overview](README.md) · [Polski](GUIDE.pl.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[Overview](README.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 A keyboard shortcut sends an image of the **entire active monitor** to your chosen AI API. The answer appears only in the system tray, as digits or dots on a transparent background. For your own practice and comparison with your own answer key.
 
@@ -38,7 +38,7 @@ The Windows executable is unsigned; Windows may show a warning. Do not disable s
 
 1. Download and run `screen-answer.exe`.
 2. On first setup, choose a provider, an image-capable model, analysis shortcut, optional pause shortcut, single/multiple answers and digits/dots. Paste the API key into the **last, hidden field**, then press Enter. On Windows, Ctrl+V explicitly reads the clipboard; the app never changes it. Invalid characters prompt for the key again instead of closing the app.
-3. After the “Działa w tle” message, you may close the terminal. Show the entire question and options, then press your analysis shortcut.
+3. Once the app confirms it is running in the background, you may close the terminal. Show the entire question and options, then press your analysis shortcut.
 4. Windows may initially put the icons in its tray overflow drawer. Windows controls their visibility and order.
 
 The default analysis shortcut is **Print Screen**. If Snipping Tool or another app owns it, choose **Ctrl+Shift+F8**, for example. The app does not change Windows settings or install keyboard hooks. Windows checks both shortcuts before asking for the key.
@@ -118,7 +118,7 @@ Persistent keys use **Windows Credential Manager** or **Linux Secret Service**, 
 
 On Linux, use `./screen-answer` in a checkout, or the standalone executable with its runtime directory. `demo` shows a synthetic result for 15 seconds; it is not an AI or capture test. `doctor` checks platform/configuration without a screenshot or API request. `status` reports process state, never the model's answer.
 
-Set an optional pause shortcut such as **Ctrl+Shift+F9** in the wizard, or use `--pause-keybind Ctrl+Shift+F9`. Default: none. Enter keeps the saved choice; `brak` or `off` in the wizard (or `--pause-keybind off`) removes it. It must differ from the analysis shortcut.
+Set an optional pause shortcut such as **Ctrl+Shift+F9** in the wizard, or use `--pause-keybind Ctrl+Shift+F9`. Default: none. Enter keeps the saved choice; `off` in the wizard (or `--pause-keybind off`) removes it. It must differ from the analysis shortcut.
 
 - Pausing cancels local waiting and clears every result cell to the ordinary **`-`**, identical to startup. There is no special pause icon, hover tooltip, balloon or notification.
 - While paused, the analysis shortcut neither captures nor sends anything. Resuming still shows `-`; only a new analysis shortcut press starts another question. Old or late results do not return.

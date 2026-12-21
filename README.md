@@ -1,6 +1,9 @@
 # Screen Answer
 
-[Polski](README.pl.md) · [User guide](GUIDE.md) · [Releases](https://github.com/michalwernik/screen-answer/releases) · [Security](SECURITY.md)
+[![Build](https://github.com/michalwernik/screen-answer/actions/workflows/build.yml/badge.svg)](https://github.com/michalwernik/screen-answer/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/michalwernik/screen-answer)](https://github.com/michalwernik/screen-answer/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/michalwernik/screen-answer/total)](https://github.com/michalwernik/screen-answer/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Screen Answer is a Rust desktop app for practicing multiple-choice questions. Press a shortcut to send a screenshot to an image-capable AI model. The suggested answer appears in the system tray as digits or dots. Check it against your own answer key.
 
@@ -20,6 +23,6 @@ chmod +x screen-answer-linux-x86_64
 ./screen-answer-linux-x86_64
 ```
 
-Choose a provider, model and shortcut in the setup wizard. Enter your key in the hidden field. Version 0.1.5 uses Windows Credential Manager or Linux Secret Service by default. Launch with `--session-only` to keep the key in memory for one session.
+Choose a provider, model and shortcut in the setup wizard. Enter your key in the hidden field. Screen Answer uses Windows Credential Manager or Linux Secret Service by default. Launch with `--session-only` to keep the key in memory for one session.
 
-See the [full guide](GUIDE.md) for upgrades, shortcuts, key removal, troubleshooting and testing. [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+See the [full guide](GUIDE.md) for upgrades, shortcuts, key removal, troubleshooting and testing. [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)

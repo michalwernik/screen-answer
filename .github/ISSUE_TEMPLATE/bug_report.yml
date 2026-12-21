@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        For vulnerabilities, follow [SECURITY.md](https://github.com/mirawer/wtyczka/blob/main/SECURITY.md) instead of posting details publicly.
+        For vulnerabilities, follow [SECURITY.md](https://github.com/michalwernik/screen-answer/blob/main/SECURITY.md) instead of posting details publicly.
         Never post API keys, authorization headers, private screenshots or private questions. Use synthetic examples. Review logs and redact sensitive paths and API URLs.
   - type: checkboxes
     id: safety

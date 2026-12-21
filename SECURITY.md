@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-**Do not disclose vulnerabilities in public issues, discussions or pull requests.** Private vulnerability reporting is enabled for this repository. Use [Security → Advisories → Report a vulnerability](https://github.com/mirawer/wtyczka/security/advisories/new) to send a private report to the maintainer.
+**Do not disclose vulnerabilities in public issues, discussions or pull requests.** Private vulnerability reporting is enabled for this repository. Use [Security → Advisories → Report a vulnerability](https://github.com/michalwernik/screen-answer/security/advisories/new) to send a private report to the maintainer.
 
 Include the affected version, OS and architecture, a minimal reproduction using synthetic data, expected/actual behavior and potential impact. No response-time or fix-time guarantee is offered. Fixes target the current development version and latest release; there is no promised backport window for older versions.
 
@@ -27,6 +27,6 @@ Linux uses encrypted DH-session transport to Secret Service. **At-rest protectio
 
 Screenshots/JPEG are handled in memory without a screenshot history; keys are not written to configuration or logs. Native cleanup after abrupt crashes is best-effort, and the app cannot guarantee erasure of every OS/library memory copy. This is **not isolation from programs running as the same OS user**, malware, administrators or a compromised provider. An OS credential store does not remove the need to trust the chosen API destination.
 
-Do not disable Windows security or run the app as administrator. The distributed Windows executable is unsigned. Download from the project's [releases](https://github.com/mirawer/wtyczka/releases/latest) and check the published checksums when available.
+Do not disable Windows security or run the app as administrator. The distributed Windows executable is unsigned. Download from the project's [releases](https://github.com/michalwernik/screen-answer/releases/latest) and check the published checksums when available.
 
-Ordinary bugs can use the [bug-report form](https://github.com/mirawer/wtyczka/issues/new?template=bug_report.yml), with all sensitive data removed.
+Ordinary bugs can use the [bug-report form](https://github.com/michalwernik/screen-answer/issues/new?template=bug_report.yml), with all sensitive data removed.
