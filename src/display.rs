@@ -6,7 +6,6 @@ pub enum State {
     Idle,
     Busy,
     Answer(Answer),
-    GroupChoice(u8),
     Error,
 }
 
@@ -31,14 +30,14 @@ pub fn cell_states(mut state: State, mode: AnswerMode, count: usize) -> Vec<Opti
         values.clear();
     }
     let mut cells = vec![None; count];
-    match values.as_slice() {
-        [] => cells[0] = Some(state),
-        [value] => cells[0] = Some(State::Answer(Answer::Choice(*value))),
-        _ => {
-            for (slot, value) in cells.iter_mut().zip(values) {
-                *slot = Some(State::GroupChoice(value));
-            }
-        }
+    cells[0] = Some(
+        values
+            .first()
+            .map(|n| State::Answer(Answer::Choice(*n)))
+            .unwrap_or(state),
+    );
+    for (slot, &value) in values.iter().enumerate().skip(1) {
+        cells[slot] = Some(State::Answer(Answer::Choice(value)));
     }
     cells
 }
@@ -75,22 +74,14 @@ fn dot_centers(n: u8) -> &'static [(i32, i32)] {
 
 pub fn render_cell(state: State, mode: AnswerMode) -> Icon {
     let mut data = vec![0u8; 32 * 32 * 4];
-    // The tray owns the gap between icons. Use more of each 32px cell in a group.
-    let grouped = matches!(state, State::GroupChoice(_));
-    if let State::Answer(Answer::Choice(n)) | State::GroupChoice(n) = state
+    if let State::Answer(Answer::Choice(n)) = state
         && mode == AnswerMode::Dots
         && (1..=6).contains(&n)
     {
-        let radius: i32 = if grouped { 4 } else { 3 };
         for &(cx, cy) in dot_centers(n) {
-            let cx = if grouped {
-                cx + 2 * (cx - 16).signum()
-            } else {
-                cx
-            };
-            for y in cy - radius..=cy + radius {
-                for x in cx - radius..=cx + radius {
-                    if (x - cx).pow(2) + (y - cy).pow(2) <= radius * radius {
+            for y in cy - 3..=cy + 3 {
+                for x in cx - 3..=cx + 3 {
+                    if (x - cx).pow(2) + (y - cy).pow(2) <= 9 {
                         let i = (y as usize * 32 + x as usize) * 4;
                         data[i..i + 4].copy_from_slice(&[255; 4]);
                     }
@@ -103,20 +94,17 @@ pub fn render_cell(state: State, mode: AnswerMode) -> Icon {
             State::Busy => '…',
             State::Error => '!',
             State::Answer(Answer::Unknown) => '?',
-            State::Answer(Answer::Choice(n)) | State::GroupChoice(n)
-                if (1..=mode.max_choices()).contains(&n) =>
-            {
+            State::Answer(Answer::Choice(n)) if (1..=mode.max_choices()).contains(&n) => {
                 char::from(b'0' + n)
             }
             _ => '!',
         };
-        let (left, top, w, h) = if grouped { (4, 2, 5, 4) } else { (9, 5, 3, 3) };
         for (row, bits) in glyph(symbol).iter().enumerate() {
             for col in 0..5 {
                 if bits & (1 << (4 - col)) != 0 {
-                    for dy in 0..h {
-                        for dx in 0..w {
-                            let i = ((top + row * h + dy) * 32 + left + col * w + dx) * 4;
+                    for dy in 0..3 {
+                        for dx in 0..3 {
+                            let i = ((5 + row * 3 + dy) * 32 + 9 + col * 3 + dx) * 4;
                             data[i..i + 4].copy_from_slice(&[255; 4]);
                         }
                     }
@@ -200,12 +188,8 @@ mod tests {
             &[(10, 6), (22, 6), (10, 16), (22, 16), (10, 26), (22, 26)]
         );
         for n in 1..=AnswerMode::Dots.max_choices() {
-            for state in [State::Answer(Answer::Choice(n)), State::GroupChoice(n)] {
-                assert_eq!(
-                    components(&render_cell(state, AnswerMode::Dots)),
-                    n as usize
-                );
-            }
+            let icon = render_cell(State::Answer(Answer::Choice(n)), AnswerMode::Dots);
+            assert_eq!(components(&icon), n as usize);
         }
     }
 
@@ -216,9 +200,9 @@ mod tests {
         assert_eq!(
             cells[..3],
             [
-                Some(State::GroupChoice(1)),
-                Some(State::GroupChoice(3)),
-                Some(State::GroupChoice(6))
+                Some(State::Answer(Answer::Choice(1))),
+                Some(State::Answer(Answer::Choice(3))),
+                Some(State::Answer(Answer::Choice(6)))
             ]
         );
         assert!(cells[3..].iter().all(Option::is_none));
