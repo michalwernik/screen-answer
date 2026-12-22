@@ -2,7 +2,7 @@
 
 Release history for Screen Answer. The v0.1.5 date is the release-preparation date; earlier dates are GitHub publication dates (UTC). Earlier summaries come from the linked release notes; they are not new verification claims.
 
-## 0.2.0 — Unreleased
+## [0.2.0] — 2026-12-22 (pre-release)
 
 - Add Quick Setup, a relaunch menu and `--settings` with keyboard navigation.
 - Edit preferences without retyping the API key for the same provider and server.
@@ -60,6 +60,7 @@ macOS, broader Linux desktop support, menus and profiles remain deferred. No new
 - Windows static CRT and Linux static musl executables, checksums and third-party notices.
 - Local/unit/IPC tests without real API keys or paid requests; interactive Windows tray, physical shortcut and capture verification remain outside CI guarantees.
 
+[0.2.0]: https://github.com/michalwernik/screen-answer/releases/tag/v0.2.0
 [0.1.5]: https://github.com/michalwernik/screen-answer/releases/tag/v0.1.5
 [0.1.4]: https://github.com/michalwernik/screen-answer/releases/tag/v0.1.4
 [0.1.3]: https://github.com/michalwernik/screen-answer/releases/tag/v0.1.3

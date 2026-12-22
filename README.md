@@ -10,6 +10,8 @@ Press a shortcut to send a screenshot of a multiple-choice question to an AI mod
 
 [Windows x64](https://github.com/michalwernik/screen-answer/releases/latest/download/screen-answer.exe) · [Linux x64 (Niri)](https://github.com/michalwernik/screen-answer/releases/latest/download/screen-answer-linux-x86_64) · [Requirements](GUIDE.md#download-and-supported-systems)
 
+[Try v0.2.0 (pre-release)](https://github.com/michalwernik/screen-answer/releases/tag/v0.2.0) for Quick Setup and the new settings menu.
+
 ## Quick start
 
 1. Run Screen Answer and choose a provider and model.
